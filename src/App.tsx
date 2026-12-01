@@ -470,7 +470,6 @@ function App() {
   }
 
   function chooseGameMode(mode: 'classic' | 'chaos') {
-    if (mode === 'chaos' && !chaosDevEnabled) return
     setGameMode(mode)
     if (gameModeIntent === 'local') beginProfile()
     else if (gameModeIntent === 'create') beginOnline('create')
@@ -669,7 +668,7 @@ function App() {
               } else if (result.ok) {
                 if (gameMode === 'chaos' && result.data.room.gameMode !== 'chaos') {
                   client.emit('room:leave', () => {})
-                  setNotice('Este servidor não suporta a versão de desenvolvimento do Caos.')
+                  setNotice('Este servidor não suporta o modo Caos. Atualiza a aplicação ou tenta novamente mais tarde.')
                   return
                 }
                 sessionStorage.setItem('maxaka.session', result.data.sessionToken)
@@ -1351,8 +1350,8 @@ function App() {
                 <p className="game-mode-kicker">Espera o inesperado.</p>
                 <h2>MAXAKA CAOS</h2>
                 <p>Desafios, poderes, duelos e surpresas a cada partida.</p>
-                <button className="button button-secondary" type="button" disabled={!chaosDevEnabled} onClick={() => chooseGameMode('chaos')} aria-describedby="chaos-progress">JOGAR CAOS</button>
-                <small id="chaos-progress">{chaosDevEnabled ? 'Versão de desenvolvimento: funcionalidades parciais.' : 'Em desenvolvimento — ainda não disponível.'}</small>
+                <button className="button button-secondary" type="button" onClick={() => chooseGameMode('chaos')} aria-describedby="chaos-progress">JOGAR CAOS</button>
+                <small id="chaos-progress">Disponível em partidas locais e online.</small>
               </article>
             </div>
           </section>

@@ -735,9 +735,6 @@ async function insertMember(room: OnlineRoom, name: string, avatar: string, team
 
 async function createRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPayload> {
   const payload = validate(createRoomSchema, rawPayload)
-  if (payload.gameMode === 'chaos' && (process.env.MAXAKA_ENABLE_CHAOS_DEV !== 'true' || process.env.NODE_ENV === 'production')) {
-    throw new ClientError('O MAXAKA Caos ainda não está disponível neste servidor.')
-  }
   const mediaSettings = {
     audioEnabled: payload.mediaSettings?.audioEnabled ?? true,
     videoEnabled: false,
