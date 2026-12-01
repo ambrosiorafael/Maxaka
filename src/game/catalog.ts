@@ -1,10 +1,25 @@
-import supplementalCatalog from './supplemental-cards.json' with { type: 'json' }
+import supplementalTerms from './supplemental-card-terms.json' with { type: 'json' }
+import curatedExpansion from './curated-expansion.json' with { type: 'json' }
+import verifiedExpansion from './verified-expansion.json' with { type: 'json' }
+import providedCards from './provided-cards.json' with { type: 'json' }
+import { gameCategories } from './categories.ts'
+import { canonicalGameContentName, normalizeGameContentName } from './contentIdentity.ts'
+export { canonicalGameContentName, gameContentAliases, normalizeGameContentName } from './contentIdentity.ts'
+
+export type GameItemSource = {
+  provider: 'Wikidata'
+  entityId: string
+  url: string
+  license: 'CC0'
+}
 
 export type GameItem = {
   id: string
   word: string
   hint: string
   category: string
+  source?: GameItemSource
+  reference?: string
 }
 
 type GameItemContent = Omit<GameItem, 'id'>
@@ -16,29 +31,20 @@ export type GameCard = {
 }
 
 const mixCategory = 'Conhecimentos gerais'
-export const gameContentAliases = [
-  { alias: 'Lago Malawi', canonicalId: 'item-lago-niassa' },
-] as const
-
-export function normalizeGameContentName(value: string): string {
-  return value.normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLocaleLowerCase('pt-PT')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .replace(/\s+/g, ' ')
+// Reconstitui as cartas antigas antes de substituir os itens revistos, mantendo os seus IDs e posições.
+function legacyCanonicalName(value: string): string {
+  const normalized = normalizeGameContentName(value)
+  return normalized === 'lago malawi' ? 'lago niassa' : normalized
 }
 
-export function canonicalGameContentName(value: string): string {
-  const normalized = normalizeGameContentName(value)
-  const alias = gameContentAliases.find((entry) => normalizeGameContentName(entry.alias) === normalized)
-  return alias ? normalizeGameContentName('Lago Niassa') : normalized
+function numericVariantBase(value: string): string {
+  return canonicalGameContentName(value.replace(/\s+\d+\s*$/u, ''))
 }
 
 function identifyItems(items: readonly GameItemContent[]): GameItem[] {
   return items.map((item) => ({
     ...item,
-    id: `item-${canonicalGameContentName(item.word).replace(/\s+/g, '-')}`,
+    id: `item-${legacyCanonicalName(item.word).replace(/\s+/g, '-')}`,
   }))
 }
 
@@ -336,6 +342,87 @@ const cinemaItems: GameItemContent[] = [
   { word: 'Estreia', hint: 'Primeira apresentação pública de um filme ou espectáculo.', category: 'Cinema' },
 ]
 
+const requestedKnowledgeItems: GameItemContent[] = [
+  { word: 'Província de Niassa', hint: 'Província do norte de Moçambique cuja capital é Lichinga.', category: 'Moçambique' },
+  { word: 'Província de Cabo Delgado', hint: 'Província moçambicana cuja capital é Pemba.', category: 'Moçambique' },
+  { word: 'Província da Zambézia', hint: 'Província do centro de Moçambique cuja capital é Quelimane.', category: 'Moçambique' },
+  { word: 'Província de Sofala', hint: 'Província moçambicana cuja capital é a Beira.', category: 'Moçambique' },
+  { word: 'Província de Inhambane', hint: 'Província do sul de Moçambique conhecida pelas praias e pelo turismo.', category: 'Moçambique' },
+  { word: 'Província de Gaza', hint: 'Província do sul de Moçambique cuja capital é Xai-Xai.', category: 'Moçambique' },
+  { word: 'Província de Manica', hint: 'Província do centro de Moçambique cuja capital é Chimoio.', category: 'Moçambique' },
+  { word: 'Província de Maputo', hint: 'Província do sul de Moçambique, à volta da cidade com o mesmo nome.', category: 'Moçambique' },
+  { word: 'Província de Nampula', hint: 'Província do norte de Moçambique cuja capital é a cidade de Nampula.', category: 'Moçambique' },
+  { word: 'Província de Tete', hint: 'Província do centro-oeste de Moçambique atravessada pelo rio Zambeze.', category: 'Moçambique' },
+  { word: 'Cidade de Maputo', hint: 'Capital de Moçambique, situada junto à baía de Maputo.', category: 'Moçambique' },
+  { word: 'Moçambique', hint: 'País da África Austral cuja capital é Maputo.', category: 'Geografia' },
+  { word: 'África do Sul', hint: 'País vizinho de Moçambique, conhecido também pelo nome South Africa.', category: 'Geografia' },
+  { word: 'Tanzânia', hint: 'País situado a norte de Moçambique, junto ao oceano Índico.', category: 'Geografia' },
+  { word: 'Maláui', hint: 'País vizinho de Moçambique conhecido pelo lago Niassa.', category: 'Geografia' },
+  { word: 'Zâmbia', hint: 'País vizinho de Moçambique, a noroeste.', category: 'Geografia' },
+  { word: 'Zimbabwe', hint: 'País vizinho de Moçambique cuja capital é Harare.', category: 'Geografia' },
+  { word: 'Portugal', hint: 'País europeu cuja língua oficial é também falada em Moçambique.', category: 'Geografia' },
+  { word: 'Brasil', hint: 'Maior país da América do Sul, onde se fala português.', category: 'Geografia' },
+  { word: 'Angola', hint: 'País africano de língua portuguesa situado a oeste de Moçambique.', category: 'Geografia' },
+  { word: 'Quénia', hint: 'País da África Oriental cuja capital é Nairobi.', category: 'Geografia' },
+  { word: 'Nigéria', hint: 'País da África Ocidental com capital em Abuja.', category: 'Geografia' },
+  { word: 'Egito', hint: 'País africano conhecido pelas pirâmides e pelo rio Nilo.', category: 'Geografia' },
+  { word: 'Índia', hint: 'País asiático conhecido pelo Taj Mahal e pelo cinema de Bollywood.', category: 'Geografia' },
+  { word: 'China', hint: 'País asiático onde fica a Grande Muralha.', category: 'Geografia' },
+  { word: 'Japão', hint: 'País insular asiático conhecido pelo sushi e pelo monte Fuji.', category: 'Geografia' },
+  { word: 'Estados Unidos', hint: 'País da América do Norte cuja capital é Washington, D.C.', category: 'Geografia' },
+  { word: 'Oceano Atlântico', hint: 'Oceano que separa as Américas da Europa e de África.', category: 'Geografia' },
+  { word: 'Oceano Pacífico', hint: 'Maior oceano do planeta, entre a Ásia, a Oceânia e as Américas.', category: 'Geografia' },
+  { word: 'Oceano Ártico', hint: 'Oceano situado em torno do Polo Norte.', category: 'Geografia' },
+  { word: 'Oceano Antártico', hint: 'Oceano que rodeia o continente da Antártida.', category: 'Geografia' },
+  { word: 'Moisés', hint: 'Personagem bíblica que conduziu os israelitas para fora do Egito.', category: 'Bíblia' },
+  { word: 'Noé', hint: 'Personagem bíblica que construiu uma arca antes do grande dilúvio.', category: 'Bíblia' },
+  { word: 'Adão', hint: 'Segundo a Bíblia, o primeiro homem criado por Deus.', category: 'Bíblia' },
+  { word: 'Eva', hint: 'Segundo a Bíblia, a primeira mulher.', category: 'Bíblia' },
+  { word: 'Abraão', hint: 'Patriarca bíblico considerado pai de muitas nações.', category: 'Bíblia' },
+  { word: 'José do Egito', hint: 'Filho de Jacó que, segundo a Bíblia, se tornou governador no Egito.', category: 'Bíblia' },
+  { word: 'David', hint: 'Jovem pastor bíblico que venceu Golias com uma funda.', category: 'Bíblia' },
+  { word: 'Golias', hint: 'Guerreiro gigante derrotado por David numa história bíblica conhecida.', category: 'Bíblia' },
+  { word: 'Salomão', hint: 'Rei bíblico conhecido pela sua sabedoria.', category: 'Bíblia' },
+  { word: 'Jonas', hint: 'Personagem bíblica que, segundo a história, foi engolida por um grande peixe.', category: 'Bíblia' },
+  { word: 'Daniel', hint: 'Personagem bíblica que foi lançado à cova dos leões.', category: 'Bíblia' },
+  { word: 'Jesus', hint: 'Figura central do cristianismo, nascida em Belém segundo os Evangelhos.', category: 'Bíblia' },
+  { word: 'Maria', hint: 'Mãe de Jesus nas narrativas do Novo Testamento.', category: 'Bíblia' },
+  { word: 'José', hint: 'Esposo de Maria e pai adoptivo de Jesus nas narrativas bíblicas.', category: 'Bíblia' },
+  { word: 'Pedro', hint: 'Apóstolo de Jesus, conhecido também como Simão Pedro.', category: 'Bíblia' },
+  { word: 'Paulo', hint: 'Apóstolo que escreveu várias cartas do Novo Testamento.', category: 'Bíblia' },
+  { word: 'Bíblia', hint: 'Livro sagrado do cristianismo, dividido em Antigo e Novo Testamento.', category: 'Bíblia' },
+  { word: 'Arca de Noé', hint: 'Grande embarcação construída por Noé para sobreviver ao dilúvio.', category: 'Bíblia' },
+  { word: 'Belém', hint: 'Cidade associada ao nascimento de Jesus nos Evangelhos.', category: 'Bíblia' },
+  { word: 'Mucapata', hint: 'Prato da Zambézia feito com arroz, feijão e leite de coco.', category: 'Comida e bebida' },
+  { word: 'Caril de camarão', hint: 'Prato de camarão cozinhado com molho de caril, comum na costa moçambicana.', category: 'Comida e bebida' },
+  { word: 'Peixe grelhado', hint: 'Peixe cozinhado sobre uma grelha, muitas vezes servido com limão.', category: 'Comida e bebida' },
+  { word: 'Amêijoas', hint: 'Marisco de concha que pode ser cozinhado com alho e limão.', category: 'Comida e bebida' },
+  { word: 'Piri-piri', hint: 'Pimenta pequena e muito picante usada para temperar comida.', category: 'Comida e bebida' },
+  { word: 'Camarão', hint: 'Marisco muito apreciado na costa de Moçambique.', category: 'Comida e bebida' },
+  { word: 'Chima', hint: 'Papa firme feita de farinha de milho, servida como acompanhamento.', category: 'Comida e bebida' },
+  { word: 'Capulana', hint: 'Pano colorido usado em Moçambique como saia, vestido ou para carregar bebés.', category: 'Moda e cuidados' },
+  { word: 'Saia', hint: 'Peça de roupa que cobre a cintura e parte das pernas.', category: 'Moda e cuidados' },
+  { word: 'Vestido', hint: 'Peça de roupa que cobre o tronco e pode também cobrir as pernas.', category: 'Moda e cuidados' },
+  { word: 'Camisa', hint: 'Peça de roupa com gola e botões, usada na parte de cima do corpo.', category: 'Moda e cuidados' },
+  { word: 'Calças', hint: 'Peça de roupa que cobre separadamente as duas pernas.', category: 'Moda e cuidados' },
+  { word: 'Sandálias', hint: 'Calçado aberto, preso ao pé por tiras.', category: 'Moda e cuidados' },
+  { word: 'Chinelos', hint: 'Calçado simples e aberto, comum para usar em casa ou na praia.', category: 'Moda e cuidados' },
+  { word: 'Chapéu', hint: 'Acessório usado na cabeça, muitas vezes para proteger do Sol.', category: 'Moda e cuidados' },
+  { word: 'Lenço', hint: 'Pano usado na cabeça, no pescoço ou para limpar o rosto.', category: 'Moda e cuidados' },
+  { word: 'Uniforme escolar', hint: 'Roupa igual usada pelos alunos de uma escola.', category: 'Moda e cuidados' },
+  { word: 'Meias', hint: 'Peças de roupa usadas nos pés, dentro dos sapatos.', category: 'Moda e cuidados' },
+  { word: 'Padeiro', hint: 'Profissional que prepara e coze pão.', category: 'Profissões' },
+  { word: 'Polícia', hint: 'Profissional que ajuda a manter a segurança e a cumprir a lei.', category: 'Profissões' },
+  { word: 'Taxista', hint: 'Motorista que transporta passageiros num táxi.', category: 'Profissões' },
+  { word: 'Costureira', hint: 'Profissional que cose, ajusta ou conserta roupas.', category: 'Profissões' },
+  { word: 'Electricista', hint: 'Profissional que instala e repara fios e equipamentos eléctricos.', category: 'Profissões' },
+  { word: 'Jornalista', hint: 'Profissional que recolhe e apresenta notícias ao público.', category: 'Profissões' },
+  { word: 'Advogado', hint: 'Profissional que aconselha e representa pessoas em assuntos de lei.', category: 'Profissões' },
+  { word: 'Vendedor', hint: 'Profissional que apresenta e vende produtos aos clientes.', category: 'Profissões' },
+  { word: 'Carteiro', hint: 'Profissional que entrega cartas e encomendas.', category: 'Profissões' },
+  { word: 'Canalizador', hint: 'Profissional que instala e repara canos de água.', category: 'Profissões' },
+]
+
 const legacyItemPools = [
   identifyItems(cultureItems),
   identifyItems(geographyItems),
@@ -357,105 +444,228 @@ const itemPools: GameItem[][] = [
     natureItems,
     travelItems,
     cinemaItems,
+    requestedKnowledgeItems,
   ].map(identifyItems),
 ]
-const preservedCardCount = 5000
-const cardCount = 52000
+const gameCategoryNames = new Set<string>([...gameCategories, mixCategory])
 
-function createCard(items: GameItem[], id: string): GameCard {
-  if (items.some((item) => !item)) throw new Error(`Não foi possível compor a carta "${id}".`)
-  return { id, category: mixCategory, items: items as GameCard['items'] }
+function registerUniqueItem(itemsByName: Map<string, GameItem>, sourceItem: GameItemContent): void {
+  const word = sourceItem.word.trim()
+  const name = legacyCanonicalName(word)
+  if (!name) throw new Error('O catálogo contém um termo vazio.')
+  if (itemsByName.has(name)) return
+  if (!gameCategoryNames.has(sourceItem.category)) {
+    throw new Error(`A categoria "${sourceItem.category}" não existe no catálogo do jogo.`)
+  }
+  const hint = sourceItem.hint.trim()
+  if (!hint) throw new Error(`O termo "${word}" não tem pista nem indicação de indisponibilidade.`)
+  itemsByName.set(name, {
+    id: sourceItem.source
+      ? `wikidata-${sourceItem.source.entityId}`
+      : `item-${name.replace(/\s+/gu, '-')}`,
+    word,
+    hint,
+    category: sourceItem.category,
+    ...(sourceItem.source ? { source: sourceItem.source } : {}),
+  })
 }
 
-function createCards(): GameCard[] {
-  let state = 0x4d415841
-  const random = (): number => {
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    return (state >>> 0) / 0x100000000
+function collectUniqueItems(): GameItem[] {
+  const itemsByName = new Map<string, GameItem>()
+  for (const pool of itemPools) {
+    for (const item of pool) registerUniqueItem(itemsByName, item)
   }
 
-  const seenCombinations = new Set<string>()
+  if (supplementalTerms.terms.length !== supplementalTerms.normalizedUniqueTermCount) {
+    throw new Error('A contagem de termos normalizados da fonte suplementar não corresponde aos seus dados.')
+  }
+  const supplementalNames = new Set<string>()
+  for (const sourceItem of supplementalTerms.terms) {
+    const name = normalizeGameContentName(sourceItem.word)
+    if (!name) throw new Error('A fonte suplementar contém um termo vazio.')
+    if (supplementalNames.has(name)) throw new Error(`A fonte suplementar repete o termo "${sourceItem.word}".`)
+    supplementalNames.add(name)
+    registerUniqueItem(itemsByName, sourceItem)
+  }
+
+  return [...itemsByName.values()]
+}
+
+function createCardsFromUniqueItems(items: readonly GameItem[]): GameCard[] {
+  if (items.length % 5 !== 0) {
+    throw new Error(`O catálogo tem ${items.length} termos únicos; são necessários grupos completos de cinco.`)
+  }
+  const itemsByCategory = new Map<string, GameItem[]>()
+  for (const item of items) {
+    const categoryItems = itemsByCategory.get(item.category) ?? []
+    categoryItems.push(item)
+    itemsByCategory.set(item.category, categoryItems)
+  }
+
   const cards: GameCard[] = []
-  const legacyCardCount = Math.min(...legacyItemPools.map((pool) => pool.length))
-  for (let index = 0; index < legacyCardCount; index++) {
-    const items = legacyItemPools.map((pool) => pool[index]!)
-    seenCombinations.add(items.map((item) => item.id).sort().join('|'))
-    cards.push(createCard(items, `maxaka-${String(index + 1).padStart(4, '0')}`))
-  }
-
-  while (cards.length < preservedCardCount) {
-    const indexes = legacyItemPools.map((pool) => Math.floor(random() * pool.length))
-    const items = legacyItemPools.map((pool, poolIndex) => pool[indexes[poolIndex]!]!)
-    const combination = items.map((item) => item.id).sort().join('|')
-    if (seenCombinations.has(combination)) continue
-    seenCombinations.add(combination)
-    cards.push({
-      ...createCard(items, `maxaka-v2-${indexes.map((index) => String(index).padStart(2, '0')).join('')}`),
-    })
-  }
-
-  while (cards.length < cardCount) {
-    const poolIndexes = Array.from({ length: itemPools.length }, (_, index) => index)
-    for (let index = poolIndexes.length - 1; index > 0; index--) {
-      const other = Math.floor(random() * (index + 1))
-      ;[poolIndexes[index], poolIndexes[other]] = [poolIndexes[other]!, poolIndexes[index]!]
+  let remainingTerms = items.length
+  while (remainingTerms > 0) {
+    const availableCategories = [...itemsByCategory.entries()]
+      .filter(([, categoryItems]) => categoryItems.length > 0)
+      .sort((left, right) => right[1].length - left[1].length)
+    if (availableCategories.length < 5) {
+      throw new Error(`Não é possível distribuir os ${remainingTerms} termos restantes por cartas de cinco categorias distintas.`)
     }
-    const items = poolIndexes.slice(0, 5).map((poolIndex) => {
-      const pool = itemPools[poolIndex]!
-      return pool[Math.floor(random() * pool.length)]!
+    const cardItems = availableCategories.slice(0, 5).map(([, categoryItems]) => categoryItems.pop()!)
+    cards.push({
+      id: `maxaka-unique-${String(cards.length + 1).padStart(4, '0')}`,
+      category: mixCategory,
+      items: cardItems as GameCard['items'],
     })
-    if (new Set(items.map((item) => item.id)).size !== 5) continue
-    const combination = items.map((item) => item.id).sort().join('|')
-    if (seenCombinations.has(combination)) continue
-    seenCombinations.add(combination)
-    const cardNumber = cards.length - preservedCardCount + 1
-    cards.push(createCard(items, `maxaka-v3-${String(cardNumber).padStart(5, '0')}`))
+    remainingTerms -= 5
   }
   return cards
 }
 
-export const localCards: GameCard[] = createCards()
-const seenCombinations = new Set(localCards.map((card) => card.items.map((item) => item.id).sort().join('|')))
-
-for (const sourceCard of supplementalCatalog.cards) {
-  const categories = sourceCard.category.replace(/^Mistura:\s*/u, '').split(' · ')
-  if (sourceCard.items.length !== 5 || categories.length !== 5 || new Set(categories).size !== 5) {
-    throw new Error(`A carta anexada "${sourceCard.id}" precisa de cinco itens e cinco categorias distintas.`)
-  }
-  const items = sourceCard.items.map((item, index) => ({
-    id: `item-${canonicalGameContentName(item.word).replace(/\s+/gu, '-')}`,
-    word: item.word,
-    hint: item.hint,
-    category: categories[index]!,
-  }))
-  if (new Set(items.map((item) => item.id)).size !== 5) continue
-  const combination = items.map((item) => item.id).sort().join('|')
-  if (seenCombinations.has(combination)) continue
-  seenCombinations.add(combination)
-  localCards.push({
-    id: `maxaka-supplemental-${sourceCard.id.replace(/^maxaka-/u, '')}`,
-    category: mixCategory,
-    items: items as GameCard['items'],
-  })
+const reviewedReplacements: Record<string, GameItemContent> = {
+  'item-mangue': { word: 'Geleira', hint: 'Grande massa de gelo formada pela acumulação de neve durante longos períodos.', category: 'Gastronomia e natureza', reference: 'https://www.ibge.gov.br/biblioteca/visualizacao/livros/liv66315.pdf' },
+  'item-electricista': { word: 'Artesão', hint: 'Pessoa que cria objetos à mão, usando materiais como madeira ou barro.', category: 'Profissões' },
+  'item-actor': { word: 'Narrador', hint: 'Voz ou personagem que conta uma história.', category: 'Cinema' },
+  'item-cidade-de-maputo': { word: 'Mueda', hint: 'Vila e distrito da província de Cabo Delgado.', category: 'Moçambique' },
+  'item-chima': { word: 'Açúcar', hint: 'Ingrediente doce usado em bolos e bebidas.', category: 'Comida e bebida' },
+  'item-rio-zambeze': { word: 'Quelimane', hint: 'Capital da província da Zambézia.', category: 'Geografia' },
+  'item-changane': { word: 'Marracuene', hint: 'Distrito da província de Maputo, a norte da capital.', category: 'Moçambique' },
+  'item-macua': { word: 'Montepuez', hint: 'Cidade da província de Cabo Delgado.', category: 'Moçambique' },
+  'item-aplicacao-movel': { word: 'Rádio', hint: 'Aparelho usado para ouvir emissões sonoras.', category: 'Tecnologia' },
+  'item-elefante-africano': { word: 'Pangolim', hint: 'Mamífero coberto de escamas que se alimenta de insetos.', category: 'Gastronomia e natureza' },
+  'item-automovel': { word: 'Helicóptero', hint: 'Aeronave que voa com a ajuda de grandes hélices.', category: 'Cidade e transporte' },
+  'item-smartphone': { word: 'Televisão', hint: 'Aparelho usado para assistir a imagens e programas.', category: 'Tecnologia' },
+  'item-mochila-escolar': { word: 'Caneta', hint: 'Instrumento de escrita que usa tinta.', category: 'Escola' },
+  'item-relogio-de-pulso': { word: 'Algodão', hint: 'Fibra vegetal usada para fazer tecidos.', category: 'Moda e cuidados' },
+  'item-ciclone-tropical': { word: 'Aloe vera', hint: 'Planta suculenta cujo gel é usado em produtos para a pele.', category: 'Gastronomia e natureza' },
+  'item-tartaruga-marinha': { word: 'Gazela', hint: 'Mamífero ágil de patas compridas, semelhante a um antílope.', category: 'Gastronomia e natureza' },
+  'item-bilhete-de-viagem': { word: 'Motorizada', hint: 'Veículo de duas rodas movido a motor.', category: 'Viagens' },
+  'item-gorongosa': { word: 'Chókwè', hint: 'Cidade da província de Gaza, junto ao rio Limpopo.', category: 'Moçambique' },
 }
+
+const reviewedAdditionalCards: GameItemContent[][] = [
+  [
+    { word: 'Angoche', hint: 'Cidade costeira da província de Nampula.', category: 'Geografia' },
+    { word: 'Neemias', hint: 'Personagem bíblica associada à reconstrução dos muros de Jerusalém.', category: 'Bíblia' },
+    { word: 'Garfo', hint: 'Talher com dentes usado para levar comida à boca.', category: 'Casa' },
+    { word: 'Gafanhoto', hint: 'Inseto que salta com as patas traseiras.', category: 'Animais' },
+    { word: 'Pandeiro', hint: 'Instrumento de percussão tocado com as mãos.', category: 'Música' },
+  ],
+  [
+    { word: 'Baía de Maputo', hint: 'Reentrância do oceano junto à cidade de Maputo.', category: 'Geografia' },
+    { word: 'Rebeca', hint: 'Personagem bíblica que se casou com Isaque.', category: 'Bíblia' },
+    { word: 'Frigideira', hint: 'Utensílio de cozinha usado para fritar alimentos.', category: 'Casa' },
+    { word: 'Coruja', hint: 'Ave conhecida pelos olhos grandes e hábitos muitas vezes noturnos.', category: 'Animais' },
+    { word: 'Enxada', hint: 'Ferramenta usada para cavar e trabalhar a terra.', category: 'Casa e objetos' },
+  ],
+  [
+    { word: 'Cataratas Vitória', hint: 'Grandes quedas de água do rio Zambeze, entre a Zâmbia e o Zimbabwe.', category: 'Geografia' },
+    { word: 'Elias', hint: 'Profeta do Antigo Testamento.', category: 'Bíblia' },
+    { word: 'Caneca', hint: 'Recipiente com asa usado para beber.', category: 'Casa' },
+    { word: 'Caranguejo', hint: 'Animal de carapaça e pinças que pode viver no litoral.', category: 'Animais' },
+    { word: 'Trompete', hint: 'Instrumento musical de sopro feito de metal.', category: 'Música' },
+  ],
+]
+
+const originalCards = createCardsFromUniqueItems(collectUniqueItems())
+export const baseCards: GameCard[] = [
+  ...originalCards.map((card) => {
+    const revised = card.items.some((item) => reviewedReplacements[item.id])
+    return {
+      ...card,
+      // A nova versão não sobrescreve os itens associados a turnos históricos na base de dados.
+      id: revised ? `${card.id}-v2` : card.id,
+      items: card.items.map((item) => {
+      const replacement = reviewedReplacements[item.id]
+      return replacement ? identifyItems([replacement])[0]! : item
+      }) as GameCard['items'],
+    }
+  }),
+  ...reviewedAdditionalCards.map((items, index) => ({
+    id: `maxaka-reviewed-${String(index + 1).padStart(4, '0')}`,
+    category: mixCategory,
+    items: identifyItems(items) as GameCard['items'],
+  })),
+  ...curatedExpansion.map((items, index) => ({
+    id: `maxaka-curated-${String(index + 1).padStart(4, '0')}`,
+    category: mixCategory,
+    items: identifyItems(items) as GameCard['items'],
+  })),
+  ...verifiedExpansion.map((items, index) => {
+    if (items.some((item) => !item.reference?.startsWith('https://'))) throw new Error('O bloco verificado requer uma fonte HTTPS para cada conteúdo.')
+    return {
+      id: `maxaka-verified-${String(index + 1).padStart(4, '0')}`,
+      category: mixCategory,
+      items: identifyItems(items) as GameCard['items'],
+    }
+  }),
+]
+
+export const localCards: GameCard[] = [
+  ...baseCards,
+  ...providedCards.map((card) => ({
+    id: card.id,
+    category: mixCategory,
+    items: card.items.map((word) => ({
+      id: `item-${canonicalGameContentName(word).replace(/\s+/gu, '-')}`,
+      word,
+      hint: '',
+      category: mixCategory,
+    })) as GameCard['items'],
+  })),
+]
 
 export function validateCatalog(cards: readonly GameCard[] = localCards): void {
   const itemsByName = new Map<string, GameItem>()
   const itemsById = new Map<string, GameItem>()
+  const numericBases = new Map<string, { word: string; numbered: boolean }>()
+
+  for (const card of cards) {
+    for (const item of card.items) {
+      const base = numericVariantBase(item.word)
+      const numbered = /\s+\d+\s*$/u.test(item.word)
+      const previous = numericBases.get(base)
+      if (previous && (numbered || previous.numbered)) {
+        throw new Error(`Possível variante numérica duplicada: "${previous.word}" e "${item.word}".`)
+      }
+      numericBases.set(base, { word: item.word, numbered })
+    }
+  }
 
   for (const card of cards) {
     if (card.items.length !== 5) throw new Error(`A carta "${card.id}" não tem exactamente cinco itens.`)
     if (new Set(card.items.map((item) => item.id)).size !== 5) throw new Error(`A carta "${card.id}" repete um item.`)
-    if (new Set(card.items.map((item) => item.category)).size !== 5) throw new Error(`A carta "${card.id}" não combina cinco categorias.`)
+    if (!card.items.every((item) => item.category === mixCategory) && new Set(card.items.map((item) => item.category)).size !== 5) throw new Error(`A carta "${card.id}" não combina cinco categorias.`)
 
     for (const item of card.items) {
       const knownName = canonicalGameContentName(item.word)
       const previous = itemsByName.get(knownName)
-      if (previous && previous.id !== item.id) throw new Error(`Conteúdo duplicado no catálogo: "${previous.word}" e "${item.word}".`)
+      if (previous) throw new Error(`Termo duplicado no catálogo: "${previous.word}" e "${item.word}".`)
       const previousId = itemsById.get(item.id)
       if (previousId && canonicalGameContentName(previousId.word) !== knownName) throw new Error(`O identificador "${item.id}" está atribuído a vários conteúdos.`)
+      if (!item.word.trim() || (item.category !== mixCategory && !item.hint.trim())) throw new Error(`O item "${item.id}" tem um termo ou uma pista vazia.`)
+      if (item.reference) {
+        try {
+          if (new URL(item.reference).protocol !== 'https:') throw new Error('invalid')
+        } catch {
+          throw new Error(`O item "${item.id}" tem uma referência inválida.`)
+        }
+      }
+      if (!gameCategoryNames.has(item.category)) throw new Error(`O item "${item.id}" tem uma categoria desconhecida.`)
+      if (item.word.length > 180 || item.hint.length > 500) throw new Error(`O item "${item.id}" excede os limites de armazenamento.`)
+      if (item.source) {
+        if (
+          item.source.provider !== 'Wikidata'
+          || !/^Q\d+$/u.test(item.source.entityId)
+          || item.source.url !== `https://www.wikidata.org/wiki/${item.source.entityId}`
+          || item.source.license !== 'CC0'
+          || item.id !== `wikidata-${item.source.entityId}`
+        ) {
+          throw new Error(`A proveniência do item "${item.id}" é inválida.`)
+        }
+      } else if (item.id !== `item-${knownName.replace(/\s+/gu, '-')}`) {
+        throw new Error(`O identificador do termo "${item.word}" não corresponde ao seu conteúdo.`)
+      }
       itemsByName.set(knownName, item)
       itemsById.set(item.id, item)
     }
@@ -473,6 +683,158 @@ export function validateCatalog(cards: readonly GameCard[] = localCards): void {
 }
 
 validateCatalog()
+
+export type CatalogAuditReport = {
+  totalCards: number
+  totalTermOccurrences: number
+  uniqueTerms: number
+  sourcedTerms: number
+  referencedTerms: number
+  duplicateTerms: number
+  duplicateTermOccurrences: number
+  incompleteCards: number
+  invalidCards: number
+  cardsByCategory: Record<string, number>
+  sourcedTermsByCategory: Record<string, number>
+  cardsByCardType: Record<string, number>
+  invalidCardExamples: Array<{ id: string; issues: string[] }>
+  sources: string[]
+}
+
+export function auditCatalog(cards: readonly GameCard[] = localCards): CatalogAuditReport {
+  const termCounts = new Map<string, number>()
+  const cardCategoryCounts = new Map<string, number>()
+  const itemCategoryCounts = new Map<string, number>()
+  const sourcedCategoryCounts = new Map<string, number>()
+  const cardIdCounts = new Map<string, number>()
+  const itemIdCounts = new Map<string, number>()
+  const sourceIdCounts = new Map<string, number>()
+  const combinations = new Map<string, number>()
+  const numericBaseCounts = new Map<string, { count: number; hasNumbered: boolean }>()
+  const cardTerms: string[][] = []
+  const cardItemIds: string[][] = []
+  const issuesByCard: string[][] = []
+  let totalTermOccurrences = 0
+  let incompleteCards = 0
+
+  for (const card of cards) {
+    const issues: string[] = []
+    const terms = card.items.map((item) => canonicalGameContentName(item.word))
+    const itemIds = card.items.map((item) => item.id)
+    cardTerms.push(terms)
+    cardItemIds.push(itemIds)
+    if (card.items.length !== 5) {
+      incompleteCards += 1
+      issues.push('A carta não tem exactamente cinco itens.')
+    }
+    if (new Set(terms).size !== terms.length) issues.push('A carta repete um termo.')
+    if (new Set(itemIds).size !== itemIds.length) issues.push('A carta repete um identificador de item.')
+    if (!card.items.every((item) => item.category === mixCategory) && new Set(card.items.map((item) => item.category)).size !== 5) {
+      issues.push('A carta não combina cinco categorias distintas.')
+    }
+    if (!card.id.trim() || !card.category.trim()) issues.push('A carta não tem identificador ou categoria.')
+    if (card.items.some((item) =>
+      !item.word.trim()
+      || (item.category !== mixCategory && !item.hint.trim())
+      || !item.id.trim()
+      || !gameCategoryNames.has(item.category)
+      || item.word.length > 180
+      || item.hint.length > 500
+      || (item.source
+        ? item.id !== `wikidata-${item.source.entityId}`
+          || !/^Q\d+$/u.test(item.source.entityId)
+          || item.source.url !== `https://www.wikidata.org/wiki/${item.source.entityId}`
+          || item.source.license !== 'CC0'
+        : item.id !== `item-${canonicalGameContentName(item.word).replace(/\s+/gu, '-')}`),
+    )) {
+      issues.push('A carta tem um item incompleto, inválido ou com categoria desconhecida.')
+    }
+    for (const item of card.items) {
+      if (!item.source) {
+        itemCategoryCounts.set(item.category, (itemCategoryCounts.get(item.category) ?? 0) + 1)
+      }
+    }
+    cardCategoryCounts.set(card.category, (cardCategoryCounts.get(card.category) ?? 0) + 1)
+    cardIdCounts.set(card.id, (cardIdCounts.get(card.id) ?? 0) + 1)
+    for (const item of card.items) {
+      itemIdCounts.set(item.id, (itemIdCounts.get(item.id) ?? 0) + 1)
+      const numericBase = numericVariantBase(item.word)
+      const previousBase = numericBaseCounts.get(numericBase) ?? { count: 0, hasNumbered: false }
+      previousBase.count += 1
+      previousBase.hasNumbered ||= /\s+\d+\s*$/u.test(item.word)
+      numericBaseCounts.set(numericBase, previousBase)
+      if (item.source) {
+        sourceIdCounts.set(item.source.entityId, (sourceIdCounts.get(item.source.entityId) ?? 0) + 1)
+        sourcedCategoryCounts.set(item.category, (sourcedCategoryCounts.get(item.category) ?? 0) + 1)
+      }
+    }
+    if (card.items.length === 5) {
+      const signature = card.items.map((item) => canonicalGameContentName(item.word)).sort().join('|')
+      combinations.set(signature, (combinations.get(signature) ?? 0) + 1)
+    }
+    for (const term of terms) {
+      totalTermOccurrences += 1
+      termCounts.set(term, (termCounts.get(term) ?? 0) + 1)
+    }
+    issuesByCard.push(issues)
+  }
+
+  const duplicateTermEntries = [...termCounts.values()].filter((count) => count > 1)
+  for (let index = 0; index < cards.length; index += 1) {
+    const card = cards[index]!
+    const issues = issuesByCard[index]!
+    if (cardTerms[index]!.some((term) => (termCounts.get(term) ?? 0) > 1)) {
+      issues.push('Um ou mais termos também aparecem noutra carta.')
+    }
+    if (cardItemIds[index]!.some((itemId) => (itemIdCounts.get(itemId) ?? 0) > 1)) {
+      issues.push('Um ou mais identificadores de item também aparecem noutra carta.')
+    }
+    if (card.items.some((item) => {
+      const count = numericBaseCounts.get(numericVariantBase(item.word))
+      return count && count.count > 1 && count.hasNumbered
+    })) issues.push('Um ou mais termos têm uma possível variante numérica repetida.')
+    if (card.items.some((item) => item.source && (sourceIdCounts.get(item.source.entityId) ?? 0) > 1)) {
+      issues.push('Um ou mais identificadores Wikidata também aparecem noutra carta.')
+    }
+    if ((cardIdCounts.get(card.id) ?? 0) > 1) issues.push('O identificador da carta está duplicado.')
+    if (card.items.length === 5) {
+      const signature = card.items.map((item) => canonicalGameContentName(item.word)).sort().join('|')
+      if ((combinations.get(signature) ?? 0) > 1) issues.push('A combinação de termos da carta está duplicada.')
+    }
+  }
+
+  const invalidCardExamples = cards.flatMap((card, index) => {
+    const issues = [...new Set(issuesByCard[index]!)]
+    return issues.length > 0 ? [{ id: card.id, issues }] : []
+  }).slice(0, 10)
+  const sortCounts = (counts: Map<string, number>): Record<string, number> =>
+    Object.fromEntries([...counts.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0))
+
+  return {
+    totalCards: cards.length,
+    totalTermOccurrences,
+    uniqueTerms: termCounts.size,
+    sourcedTerms: cards.flatMap((card) => card.items).filter((item) => item.source !== undefined).length,
+    referencedTerms: cards.flatMap((card) => card.items).filter((item) => item.reference !== undefined).length,
+    duplicateTerms: duplicateTermEntries.length,
+    duplicateTermOccurrences: duplicateTermEntries.reduce((total, count) => total + count - 1, 0),
+    incompleteCards,
+    invalidCards: issuesByCard.filter((issues) => issues.length > 0).length,
+    cardsByCategory: sortCounts(itemCategoryCounts),
+    sourcedTermsByCategory: sortCounts(sourcedCategoryCounts),
+    cardsByCardType: sortCounts(cardCategoryCounts),
+    invalidCardExamples,
+    sources: [
+      `${supplementalTerms.source.file} (${supplementalTerms.source.origin}): ${supplementalTerms.normalizedUniqueTermCount} termos com pistas, seleccionados para partidas acessíveis.`,
+      'Os termos novos foram seleccionados para incluir conhecimentos gerais, Moçambique, Bíblia, geografia, profissões, vestuário e gastronomia.',
+      'Os termos definidos directamente em src/game/catalog.ts também fazem parte do catálogo seleccionado do jogo.',
+      'Conteúdos seleccionados e revistos do ficheiro Maxaka_100100_cartas_organizadas.txt.',
+      'Expansão revista em src/game/curated-expansion.json, com pistas e categorias.',
+      'O bloco src/game/verified-expansion.json indica uma fonte HTTPS por conteúdo.',
+      'Cartas fornecidas em MAXAKA_1000_CARTAS.json, sem pistas ou categorias individuais; sobreposições foram excluídas e parte das cartas reorganizada.',
+    ],
+  }
+}
 
 export function getCardPoolSizes(): number[] {
   return itemPools.map((pool) => pool.length)

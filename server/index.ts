@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { z, ZodError } from 'zod'
 import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
-import { avatarOptions, isAvatar } from '../src/game/avatars.ts'
-import { currentTeam, endAutomatedTurn, endMatchForCardExhaustion, replaceCurrentTurnCard, resolveCurrentItem, startCurrentTurn, startMatch, tickMatch, type MatchState } from '../src/game/engine.ts'
+import { isAvatar } from '../src/game/avatars.ts'
+import { awardChaosPower, beginChaosChallenge, currentTeam, DEFAULT_BOARD_LENGTH, endMatchForCardExhaustion, forfeitTeam, prepareChaosChallenge, replaceCurrentTurnCard, resolveCurrentItem, selectCurrentItem, startCurrentTurn, startMatch, tickMatch, activateChaosPower, type MatchState } from '../src/game/engine.ts'
+import { CHAOS_SPIN_MS, playableChaosChallenges, type ChaosChallengeId, type ChaosIntensity } from '../src/game/chaos.ts'
+import { chaosHintForCardItem, forbiddenWordsForCardItem, isChaosCardApproved } from '../src/game/chaos-enrichment.ts'
 import type { GameCard } from '../src/game/catalog.ts'
 import type {
   Ack,
@@ -17,13 +19,17 @@ import type {
   MediaPeerView,
   MediaSignal,
   MatchStateView,
+  PendingJoinRequestView,
   PrivateTurnView,
+  RoomJoinResultView,
+  RoomSessionView,
   RoomStateView,
   RoomSettingsUpdate,
   ServerToClientEvents,
 } from '../src/realtime/protocol.ts'
 import { config, isAllowedOrigin } from './config.ts'
 import { closeDatabase, database, initializeDatabase, loadPublishedCards } from './db.ts'
+import { rankTeams } from '../src/game/ranking.ts'
 import { createPeerIceServers } from './media.ts'
 import {
   claimRoomOwner,
@@ -121,7 +127,6 @@ type RoomMember = {
   name: string
   avatar: string
   teamId: number
-  isBot: boolean
   isHost: boolean
   isOnline: boolean
   socketId?: string
@@ -135,9 +140,12 @@ type OnlineRoom = {
   status: 'open' | 'playing' | 'finished'
   hostId: string
   teamCount: number
+  gameMode: 'classic' | 'chaos'
+  chaosIntensity: ChaosIntensity
   hintsEnabled: boolean
   mediaSettings: RoomStateView['mediaSettings']
   members: RoomMember[]
+  pendingJoinRequests: Map<string, PendingJoinRequest>
   mediaMembers: Map<string, { peer: MediaPeerView; socketId: string }>
   matchId?: string
   match?: MatchState
@@ -148,13 +156,17 @@ type OnlineRoom = {
   giverMemberId?: string
   starterMemberId?: string
   timer?: ReturnType<typeof setInterval>
-  botTimer?: ReturnType<typeof setTimeout>
   closing: boolean
   chatRate: Map<string, number[]>
   processing: boolean
 }
 
-type AckPayload = { room: RoomStateView; sessionToken: string; memberId: string; serverUrl?: string }
+type AckPayload = RoomSessionView
+
+type PendingJoinRequest = PendingJoinRequestView & {
+  socket: AppSocket
+  timeout: ReturnType<typeof setTimeout>
+}
 
 const nameSchema = z.string().trim().min(2).max(24).refine(
   (value) => [...value].every((character) => {
@@ -168,6 +180,8 @@ const createRoomSchema = z.object({
   name: nameSchema,
   avatar: avatarSchema,
   teamCount: z.number().int().min(2).max(5),
+  gameMode: z.enum(['classic', 'chaos']).optional(),
+  chaosIntensity: z.enum(['leve', 'normal', 'extremo']).optional(),
   hintsEnabled: z.boolean().optional(),
   mediaSettings: z.object({
     audioEnabled: z.boolean(),
@@ -180,10 +194,18 @@ const joinRoomSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-HJ-NP-Z2-9]{6}$/u, 'O código deve ter seis caracteres.'),
   name: nameSchema,
   avatar: avatarSchema,
+  teamId: z.number().int().min(1).max(5).optional(),
 })
 const teamSchema = z.object({ memberId: z.string().uuid(), teamId: z.number().int().min(1).max(5) })
-const addBotSchema = z.object({ teamId: z.number().int().min(1).max(5) })
-const resolveSchema = z.object({ correct: z.boolean() })
+const joinDecisionSchema = z.object({
+  requestId: z.string().uuid(),
+  approved: z.boolean(),
+  teamId: z.number().int().min(1).max(5).optional(),
+})
+const kickSchema = z.object({ memberId: z.string().uuid() })
+const selectItemSchema = z.object({ itemIndex: z.number().int().min(0).max(4) })
+const resolveSchema = z.object({ correct: z.boolean(), itemIndex: z.number().int().min(0).max(4) })
+const chaosPowerSchema = z.object({ power: z.enum(['freeze', 'multiplier', 'extra-time', 'new-card', 'lifeline']) })
 const chatSchema = z.object({ text: z.string().trim().min(1).max(300) })
 const mediaSignalSchema = z.discriminatedUnion('type', [
   z.object({
@@ -218,7 +240,6 @@ const MAX_AUDIO_CALL_PARTICIPANTS = 6
 
 const rooms = new Map<string, OnlineRoom>()
 const sessions = new Map<string, { roomCode: string; memberId: string }>()
-const botNames = ['Paito', 'Ana', 'Maria', 'João', 'Marcos', 'José', 'Shelton', 'Sharmyla', 'Andressa', 'Winney', 'Sónia', 'Telma']
 const teamColors = ['orange', 'blue', 'green', 'purple', 'pink']
 const roomAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
@@ -321,16 +342,55 @@ function roomView(room: OnlineRoom): RoomStateView {
     status: room.status,
     hostId: room.hostId,
     teamCount: room.teamCount,
+    gameMode: room.gameMode,
+    ...(room.gameMode === 'chaos' ? { chaosIntensity: room.chaosIntensity } : {}),
     hintsEnabled: room.hintsEnabled,
     mediaSettings: { ...room.mediaSettings },
-    members: room.members.map(({ id, name, avatar, teamId, isBot, isHost, isOnline }) => ({
-      id, name, avatar, teamId, isBot, isHost, isOnline,
+    members: room.members.map(({ id, name, avatar, teamId, isHost, isOnline }) => ({
+      id, name, avatar, teamId, isHost, isOnline,
     })),
   }
 }
 
 function publishRoom(room: OnlineRoom): void {
   io.to(room.code).emit('room:state', roomView(room))
+}
+
+function syncChaosAvailability(room: OnlineRoom): void {
+  const match = room.match
+  if (!match?.chaos || !match.turn) return
+  const onlineMembers = room.members.filter((member) => member.teamId === match.turn!.teamId && member.isOnline)
+  const choices = playableChaosChallenges.filter((challenge) =>
+    (challenge !== 'mime' || (room.mediaSettings.videoEnabled && room.mediaSettings.mimeEnabled))
+    && (challenge !== 'sounds' || room.mediaSettings.audioEnabled)
+    && (challenge !== 'switch' || onlineMembers.length >= 2)
+    && (challenge !== 'forbidden' || isChaosCardApproved(match.turn!.card)),
+  )
+  room.match = { ...match, chaos: { ...match.chaos, availableChallenges: choices } }
+}
+
+function publishJoinRequests(room: OnlineRoom): void {
+  const host = room.members.find((member) => member.id === room.hostId)
+  if (!host?.socketId) return
+  io.to(host.socketId).emit(
+    'room:join-requests',
+    [...room.pendingJoinRequests.values()].map(({ id, name, avatar, teamId, requestedAt }) => ({
+      id, name, avatar, teamId, requestedAt,
+    })),
+  )
+}
+
+function syncMatchMembers(room: OnlineRoom): void {
+  if (!room.match) return
+  room.match = {
+    ...room.match,
+    teams: room.match.teams.map((team) => ({
+      ...team,
+      members: room.members
+        .filter((member) => member.teamId === team.id)
+        .map(({ id, name, avatar }) => ({ id, name, avatar })),
+    })),
+  }
 }
 
 function matchView(room: OnlineRoom): MatchStateView | undefined {
@@ -345,8 +405,13 @@ function matchView(room: OnlineRoom): MatchStateView | undefined {
     currentTeamName: team?.name ?? '',
     starterId: room.starterMemberId ?? null,
     secondsLeft: match.secondsLeft,
+    ...(match.chaos ? { chaos: { ...match.chaos } } : {}),
     boardLength: match.boardLength,
     winnerTeamId: match.winnerTeamId,
+    ...(match.status === 'finished' ? {
+      ranking: rankTeams(match.teams, match.winnerTeamId),
+      totalCorrectAnswers: match.teams.reduce((sum, entry) => sum + entry.correctAnswers, 0),
+    } : {}),
     turnIndex: room.turnNumber,
     category: match.turn?.card.category ?? '',
     teams: match.teams.map((entry) => ({
@@ -354,9 +419,12 @@ function matchView(room: OnlineRoom): MatchStateView | undefined {
       name: entry.name,
       color: entry.color,
       position: entry.position,
+      correctAnswers: entry.correctAnswers,
+      completedCards: entry.completedCards,
+      ...(match.chaos ? { bonusPoints: entry.bonusPoints, perfectCards: entry.perfectCards, powersUsed: entry.powersUsed, challengesCompleted: entry.challengesCompleted } : {}),
       members: room.members
         .filter((member) => member.teamId === entry.id)
-        .map(({ id, name, avatar, isBot }) => ({ id, name, avatar, isBot })),
+        .map(({ id, name, avatar }) => ({ id, name, avatar })),
     })),
   }
 }
@@ -372,21 +440,16 @@ function broadcastPrivateTurn(room: OnlineRoom, emit = true): void {
   const turn = match?.turn
   if (!match || !team || !turn) return
 
-  room.giverMemberId = undefined
-  const teammates = room.members.filter((member) => member.teamId === team.id && !member.isBot)
+  const teammates = room.members.filter((member) => member.teamId === team.id)
   let giver: RoomMember | undefined
   if (turn.role === 'human-gives' && teammates.length > 0) {
     const played = match.teamTurnsPlayed[team.id] ?? 0
-    giver = teammates[played % teammates.length]
+    giver = teammates.find((member) => member.id === room.giverMemberId)
+      ?? teammates[played % teammates.length]
     room.giverMemberId = giver?.id
   }
 
-  const starter = turn.role === 'human-gives'
-    ? giver
-    : turn.role === 'human-guesses'
-      ? teammates[0]
-      : room.members.find((member) => member.id === room.hostId && !member.isBot)
-        ?? room.members.find((member) => !member.isBot)
+  const starter = giver
   room.starterMemberId = starter?.id
 
   for (const member of room.members) {
@@ -403,25 +466,31 @@ function broadcastPrivateTurn(room: OnlineRoom, emit = true): void {
       canStart: match.turnStatus === 'waiting' && member.id === room.starterMemberId,
     }
 
-    if (!isActiveTeam) {
+    if (match.chaos && (match.turnStatus === 'waiting' || match.chaos.challenge === 'memory')) {
+      const isGiver = isActiveTeam && member.id === giver?.id
+      const hint = chaosHintForCardItem(turn.card, turn.itemIndex)
+      privateTurn = { ...common, role: isGiver ? 'human-gives' : 'watching', ...(isGiver && match.chaos.phase === 'memory' ? { items: turn.card.items.map(({ word }) => ({ word })) } : {}), ...(isGiver && match.chaos.phase === 'active' ? { canUseLifeline: Boolean(hint?.trim()), ...(match.chaos.hintItemIndex === turn.itemIndex && hint ? { item: { hint } } : {}) } : {}) }
+    } else if (!isActiveTeam) {
       privateTurn = {
         ...common,
         role: 'watching',
         items: turn.card.items.map(({ word }) => ({ word })),
       }
-    } else if (turn.role === 'automated') {
-      privateTurn = { ...common, role: 'automated' }
-    } else if (turn.role === 'human-guesses') {
-      privateTurn = {
-        ...common,
-        role: 'human-guesses',
-        ...(room.hintsEnabled ? { item: { hint: turn.card.items[turn.itemIndex].hint } } : {}),
-      }
     } else if (member.id === giver?.id) {
+      const hint = chaosHintForCardItem(turn.card, turn.itemIndex)
       privateTurn = {
         ...common,
         role: 'human-gives',
         items: turn.card.items.map(({ word }) => ({ word })),
+        ...(match.chaos ? { canUseLifeline: Boolean(hint?.trim()), ...(match.chaos.hintItemIndex === turn.itemIndex && hint ? { item: { hint } } : {}) } : {}),
+        ...(match.chaos?.challenge === 'forbidden' ? { forbiddenWords: forbiddenWordsForCardItem(turn.card, turn.itemIndex) ?? undefined } : {}),
+      }
+    } else if (room.hintsEnabled) {
+      const selectedItem = turn.card.items[turn.itemIndex]
+      privateTurn = {
+        ...common,
+        role: 'human-guesses',
+        ...(selectedItem ? { item: { hint: selectedItem.hint } } : {}),
       }
     } else {
       privateTurn = { ...common, role: 'watching' }
@@ -448,34 +517,44 @@ async function finishMatch(room: OnlineRoom): Promise<void> {
   const teamDatabaseIds = room.teamDatabaseIds
   if (!match || !matchId || !teamDatabaseIds || match.status !== 'finished') return
 
+  const connection = await database.getConnection()
+  try {
+  await connection.beginTransaction()
   if (room.turnDatabaseId) {
-    await database.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [room.turnDatabaseId])
+    await connection.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [room.turnDatabaseId])
   }
-  await database.execute("UPDATE match_used_items SET usage_status = 'used' WHERE match_id = ?", [matchId])
-  const orderedTeams = [...match.teams].sort((left, right) => right.position - left.position || left.id - right.id)
-  await database.execute(
+  await connection.execute("UPDATE match_used_items SET usage_status = 'used' WHERE match_id = ?", [matchId])
+  const orderedTeams = rankTeams(match.teams, match.winnerTeamId)
+  await connection.execute(
     `UPDATE matches
         SET status = 'finished', ended_at = CURRENT_TIMESTAMP,
             winner_team_id = ?
       WHERE id = ?`,
     [match.winnerTeamId ? teamDatabaseIds.get(match.winnerTeamId) ?? null : null, matchId],
   )
-  for (const [index, team] of orderedTeams.entries()) {
+  for (const team of orderedTeams) {
     const teamDatabaseId = teamDatabaseIds.get(team.id)
     if (!teamDatabaseId) throw new Error(`A equipa ${team.id} não tem registo de base de dados.`)
-    await database.execute(
-      `INSERT INTO match_results (match_id, team_id, final_score, final_position, placement)
-       VALUES (?, ?, ?, ?, ?)`,
-      [matchId, teamDatabaseId, team.position, team.position, index + 1],
+    await connection.execute(
+      `INSERT INTO match_results (match_id, team_id, final_score, final_position, placement, correct_answers, completed_cards, bonus_points, perfect_cards, powers_used, challenges_completed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE final_score = VALUES(final_score), final_position = VALUES(final_position), placement = VALUES(placement), correct_answers = VALUES(correct_answers), completed_cards = VALUES(completed_cards), bonus_points = VALUES(bonus_points), perfect_cards = VALUES(perfect_cards), powers_used = VALUES(powers_used), challenges_completed = VALUES(challenges_completed)`,
+      [matchId, teamDatabaseId, team.position, team.position, team.rank, team.correctAnswers, team.completedCards, match.chaos ? team.bonusPoints ?? 0 : null, match.chaos ? team.perfectCards ?? 0 : null, match.chaos ? team.powersUsed ?? 0 : null, match.chaos ? team.challengesCompleted ?? 0 : null],
     )
   }
-  await database.execute(
+  await connection.execute(
     "UPDATE rooms SET status = 'open', closed_at = NULL WHERE id = ?",
     [room.id],
   )
+  await connection.commit()
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally {
+    connection.release()
+  }
   room.status = 'open'
   if (room.timer) clearInterval(room.timer)
-  if (room.botTimer) clearTimeout(room.botTimer)
 }
 
 async function reserveTurnItems(
@@ -543,8 +622,10 @@ async function persistTurn(room: OnlineRoom, previousTurnId?: string): Promise<v
     }
 
     room.match = replaceCurrentTurnCard(match, candidate)
+    syncChaosAvailability(room)
     const selectedTurn = room.match.turn
     if (!selectedTurn) throw new Error('O motor perdeu a jogada durante a atribuição da carta.')
+    room.giverMemberId = undefined
     broadcastPrivateTurn(room, false)
     const teamDatabaseId = teamDatabaseIds.get(team.id)
     if (!teamDatabaseId) throw new Error(`A equipa ${team.id} não tem registo de base de dados.`)
@@ -603,55 +684,6 @@ async function persistResolvedItem(room: OnlineRoom, itemIndex: number, correct:
   )
 }
 
-function scheduleBotTurn(room: OnlineRoom): void {
-  if (!room.match || room.match.status !== 'playing' || room.match.turnStatus !== 'active' || room.match.turn?.role !== 'automated') return
-  if (room.botTimer) clearTimeout(room.botTimer)
-  const cardId = room.match.turn.card.id
-  const teamIndex = room.match.currentTeamIndex
-  const played = room.match.teamTurnsPlayed[room.match.turn.teamId] ?? 0
-  room.botTimer = setTimeout(() => {
-    void completeBotTurn(room, cardId, teamIndex, played).catch((error: unknown) => {
-      console.error('Falha ao concluir a ronda automática dos bots:', error)
-    })
-  }, 2200)
-}
-
-async function completeBotTurn(room: OnlineRoom, cardId: string, teamIndex: number, played: number): Promise<void> {
-  const current = room.match
-  if (!current || current.status !== 'playing' || current.turnStatus !== 'active' || current.turn?.role !== 'automated' || current.turn.card.id !== cardId) return
-  const score = 1 + ((cardId.length + teamIndex + played) % 4)
-  const next = endAutomatedTurn(current, score)
-  const turnId = room.turnDatabaseId
-  if (!turnId) throw new Error('A ronda automática não tem registo persistente.')
-  for (const [itemIndex, result] of current.turn.results.entries()) {
-    const [items] = await database.execute<Array<import('mysql2').RowDataPacket & { id: number }>>(
-      'SELECT id FROM card_items WHERE card_id = ? AND item_order = ?',
-      [cardId, itemIndex],
-    )
-    const itemId = items[0]?.id
-    if (!itemId) throw new Error(`O item ${itemIndex + 1} da carta "${cardId}" não existe.`)
-    await database.execute(
-      'INSERT INTO turn_items (turn_id, card_item_id, is_correct) VALUES (?, ?, ?)',
-      [turnId, itemId, result === 'pending' && itemIndex < score],
-    )
-  }
-  await database.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [turnId])
-  room.match = next
-  await persistPositions(room)
-  if (next.status === 'finished') {
-    await finishMatch(room)
-    publishMatch(room)
-    publishRoom(room)
-    return
-  }
-  if (room.timer) clearInterval(room.timer)
-  room.timer = undefined
-  const previousTurnId = room.turnDatabaseId
-  await persistTurn(room, previousTurnId)
-  publishMatch(room)
-  scheduleBotTurn(room)
-}
-
 async function startNextTurn(room: OnlineRoom, previousTurnId?: string): Promise<void> {
   await persistTurn(room, previousTurnId)
   publishMatch(room)
@@ -672,7 +704,7 @@ function createRoomCode(): string {
   return Array.from({ length: 6 }, () => roomAlphabet[randomInt(roomAlphabet.length)]).join('')
 }
 
-async function insertMember(room: OnlineRoom, name: string, avatar: string, teamId: number, isBot: boolean, isHost = false, socket?: AppSocket): Promise<RoomMember> {
+async function insertMember(room: OnlineRoom, name: string, avatar: string, teamId: number, isHost = false, socket?: AppSocket): Promise<RoomMember> {
   const id = randomUUID()
   await database.execute(
     'INSERT INTO players (id, display_name, avatar_id) VALUES (?, ?, ?)',
@@ -680,14 +712,13 @@ async function insertMember(room: OnlineRoom, name: string, avatar: string, team
   )
   await database.execute(
     'INSERT INTO room_members (id, room_id, player_id, team_id, role) VALUES (?, ?, ?, ?, ?)',
-    [randomUUID(), room.id, id, teamId, isHost ? 'host' : isBot ? 'bot' : 'player'],
+    [randomUUID(), room.id, id, teamId, isHost ? 'host' : 'player'],
   )
   const member: RoomMember = {
     id,
     name,
     avatar,
     teamId,
-    isBot,
     isHost,
     isOnline: Boolean(socket),
     socketId: socket?.id,
@@ -704,6 +735,9 @@ async function insertMember(room: OnlineRoom, name: string, avatar: string, team
 
 async function createRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPayload> {
   const payload = validate(createRoomSchema, rawPayload)
+  if (payload.gameMode === 'chaos' && (process.env.MAXAKA_ENABLE_CHAOS_DEV !== 'true' || process.env.NODE_ENV === 'production')) {
+    throw new ClientError('O MAXAKA Caos ainda não está disponível neste servidor.')
+  }
   const mediaSettings = {
     audioEnabled: payload.mediaSettings?.audioEnabled ?? true,
     videoEnabled: false,
@@ -732,9 +766,12 @@ async function createRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPa
     status: 'open',
     hostId: '',
     teamCount: payload.teamCount,
+    gameMode: payload.gameMode ?? 'classic',
+    chaosIntensity: payload.chaosIntensity ?? 'normal',
     hintsEnabled: payload.hintsEnabled ?? false,
     mediaSettings,
     members: [],
+    pendingJoinRequests: new Map(),
     mediaMembers: new Map(),
     turnNumber: 0,
     closing: false,
@@ -790,7 +827,6 @@ async function createRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPa
     name: payload.name,
     avatar: payload.avatar,
     teamId: 1,
-    isBot: false,
     isHost: true,
     isOnline: true,
     socketId: socket.id,
@@ -811,7 +847,7 @@ async function createRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPa
   return result
 }
 
-async function joinRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPayload> {
+async function joinRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPayload | { requestPending: true }> {
   const payload = validate(joinRoomSchema, rawPayload)
   let room = rooms.get(payload.code)
   if (!room && isRoomDirectoryEnabled()) {
@@ -828,14 +864,55 @@ async function joinRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPayl
   }
   if (!room) throw new ClientError('Sala não encontrada ou já encerrada.')
   return withRoomLock(room, async () => {
-    if (room.status !== 'open') throw new ClientError('Esta partida já começou ou foi encerrada.')
+    if (room.status === 'playing') {
+      if (!room.match || room.match.status !== 'playing') throw new ClientError('Esta partida já foi encerrada.')
+      if (!payload.teamId || payload.teamId > room.teamCount) throw new ClientError('Escolhe uma equipa válida para pedir entrada.')
+      if (room.members.filter((member) => member.teamId === payload.teamId).length >= 6) {
+        throw new ClientError('Essa equipa já tem seis participantes.')
+      }
+      const existingRequest = [...room.pendingJoinRequests.values()].find((request) => request.socket.id === socket.id)
+      if (existingRequest) return { requestPending: true }
+      if (room.pendingJoinRequests.size >= 20) throw new ClientError('A sala já tem demasiados pedidos de entrada pendentes.')
+
+      const request: PendingJoinRequest = {
+        id: randomUUID(),
+        name: payload.name,
+        avatar: payload.avatar,
+        teamId: payload.teamId,
+        requestedAt: Date.now(),
+        socket,
+        timeout: setTimeout(() => {
+          room.pendingJoinRequests.delete(request.id)
+          request.socket.emit('room:join-result', { approved: false, message: 'O pedido de entrada expirou. Pede ao anfitrião para tentar novamente.' })
+          publishJoinRequests(room)
+        }, 90_000),
+      }
+      room.pendingJoinRequests.set(request.id, request)
+      const host = room.members.find((member) => member.id === room.hostId)
+      if (host?.socketId) io.to(host.socketId).emit('room:join-request', {
+        id: request.id,
+        name: request.name,
+        avatar: request.avatar,
+        teamId: request.teamId,
+        requestedAt: request.requestedAt,
+      })
+      publishJoinRequests(room)
+      return { requestPending: true }
+    }
+    if (room.status !== 'open') throw new ClientError('Esta sala já foi encerrada.')
     const counts = Array.from({ length: room.teamCount }, (_, index) =>
       room.members.filter((member) => member.teamId === index + 1).length,
     )
-    const smallestAvailableTeamSize = Math.min(...counts.filter((count) => count < 6))
-    const teamIndex = counts.findIndex((count) => count === smallestAvailableTeamSize)
-    if (teamIndex < 0) throw new ClientError('A sala está cheia.')
-    const member = await insertMember(room, payload.name, payload.avatar, teamIndex + 1, false, false, socket)
+    const teamIndex = payload.teamId === undefined
+      ? (() => {
+        const smallestAvailableTeamSize = Math.min(...counts.filter((count) => count < 6))
+        return counts.findIndex((count) => count === smallestAvailableTeamSize)
+      })()
+      : payload.teamId - 1
+    if (teamIndex < 0 || teamIndex >= room.teamCount) throw new ClientError('Essa equipa não existe nesta sala.')
+    if (counts[teamIndex]! >= 6) throw new ClientError('Essa equipa já tem seis participantes.')
+    const member = await insertMember(room, payload.name, payload.avatar, teamIndex + 1, false, socket)
+    syncMatchMembers(room)
     const view = roomView(room)
     publishRoom(room)
     return {
@@ -845,6 +922,100 @@ async function joinRoom(socket: AppSocket, rawPayload: unknown): Promise<AckPayl
       ...(getInstancePublicUrl() ? { serverUrl: getInstancePublicUrl() } : {}),
     }
   })
+}
+
+async function decideJoinRequest(socket: AppSocket, rawPayload: unknown): Promise<{ decided: true }> {
+  const payload = validate(joinDecisionSchema, rawPayload)
+  const room = getRoom(socket)
+  return withRoomLock(room, async () => {
+    const actor = getMember(room, socket)
+    if (!actor.isHost) throw new ClientError('Só o anfitrião pode decidir pedidos de entrada.')
+    const request = room.pendingJoinRequests.get(payload.requestId)
+    if (!request) throw new ClientError('Este pedido de entrada já não está pendente.')
+
+    if (!payload.approved) {
+      room.pendingJoinRequests.delete(request.id)
+      clearTimeout(request.timeout)
+      request.socket.emit('room:join-result', { approved: false, message: 'O anfitrião recusou o pedido de entrada.' })
+      publishJoinRequests(room)
+      return { decided: true }
+    }
+
+    const activeMatch = room.status === 'playing' && room.match?.status === 'playing'
+    const returnedToLobby = room.status === 'open' && room.match?.status === 'finished'
+    if (!activeMatch && !returnedToLobby) {
+      throw new ClientError('A partida já não está em curso.')
+    }
+    const teamId = payload.teamId ?? request.teamId
+    if (teamId < 1 || teamId > room.teamCount) throw new ClientError('Essa equipa não existe nesta sala.')
+    if (room.members.filter((member) => member.teamId === teamId).length >= 6) {
+      throw new ClientError('Essa equipa já tem seis participantes.')
+    }
+
+    const member = await insertMember(room, request.name, request.avatar, teamId, false, request.socket)
+    room.pendingJoinRequests.delete(request.id)
+    clearTimeout(request.timeout)
+    syncMatchMembers(room)
+    const result: RoomJoinResultView = {
+      approved: true,
+      room: roomView(room),
+      sessionToken: member.sessionToken ?? '',
+      memberId: member.id,
+      ...(getInstancePublicUrl() ? { serverUrl: getInstancePublicUrl() } : {}),
+    }
+    request.socket.emit('room:join-result', result)
+    if (activeMatch) broadcastPrivateTurn(room)
+    publishRoom(room)
+    publishMatch(room)
+    publishJoinRequests(room)
+    return { decided: true }
+  })
+}
+
+async function removeRoomMember(room: OnlineRoom, target: RoomMember, notifyTarget: boolean): Promise<void> {
+  const previousTurn = room.match?.turn
+  const targetSocketId = target.socketId
+  const targetSocket = targetSocketId ? io.sockets.sockets.get(targetSocketId) : undefined
+  if (target.hostDisconnectTimer) clearTimeout(target.hostDisconnectTimer)
+  if (target.sessionToken) sessions.delete(target.sessionToken)
+  removeMediaMember(room, target.id)
+  target.sessionToken = undefined
+  target.socketId = undefined
+  target.isOnline = false
+  room.members = room.members.filter((member) => member.id !== target.id)
+  if (targetSocket) {
+    if (notifyTarget) targetSocket.emit('room:removed', { message: 'O anfitrião retirou-te da sala.' })
+    targetSocket.data.memberId = undefined
+    targetSocket.data.roomCode = undefined
+    await targetSocket.leave(room.code)
+  }
+  await database.execute('DELETE FROM players WHERE id = ?', [target.id])
+
+  syncMatchMembers(room)
+  if (room.match?.status === 'playing') {
+    const emptyTeam = room.match.teams.find((team) => team.id === target.teamId && team.members.length === 0)
+    if (emptyTeam) room.match = forfeitTeam(room.match, emptyTeam.id)
+
+    if (room.match.status === 'finished') {
+      if (room.timer) clearInterval(room.timer)
+      room.timer = undefined
+      await finishMatch(room)
+    } else if (
+      previousTurn
+      && (room.match.turn?.teamId !== previousTurn.teamId || room.match.turn?.card.id !== previousTurn.card.id)
+    ) {
+      if (room.timer) clearInterval(room.timer)
+      room.timer = undefined
+      await persistPositions(room)
+      await startNextTurn(room, room.turnDatabaseId)
+    } else {
+      broadcastPrivateTurn(room)
+    }
+    publishMatch(room)
+  } else if (room.match) {
+    publishMatch(room)
+  }
+  publishRoom(room)
 }
 
 async function closeStaleRoom(roomCode: string): Promise<void> {
@@ -901,20 +1072,27 @@ async function moveMember(socket: AppSocket, rawPayload: unknown): Promise<{ roo
   })
 }
 
-async function addBot(socket: AppSocket, rawPayload: unknown): Promise<{ room: RoomStateView }> {
-  const payload = validate(addBotSchema, rawPayload)
+async function kickMember(socket: AppSocket, rawPayload: unknown): Promise<{ removed: true }> {
+  const payload = validate(kickSchema, rawPayload)
   const room = getRoom(socket)
   return withRoomLock(room, async () => {
     const actor = getMember(room, socket)
-    if (!actor.isHost) throw new ClientError('Só o anfitrião pode adicionar bots.')
-    if (room.status !== 'open') throw new ClientError('Não podes alterar a sala depois do início.')
-    if (payload.teamId > room.teamCount) throw new ClientError('Essa equipa não existe nesta sala.')
-    if (room.members.filter((member) => member.teamId === payload.teamId).length >= 6) throw new ClientError('Essa equipa já tem seis participantes.')
-    const name = botNames.find((candidate) => !room.members.some((member) => member.name === candidate)) ?? `Bot ${room.members.length + 1}`
-    await insertMember(room, name, avatarOptions[room.members.length % avatarOptions.length].emoji, payload.teamId, true)
-    publishRoom(room)
-    return { room: roomView(room) }
+    if (!actor.isHost) throw new ClientError('Só o anfitrião pode retirar participantes da sala.')
+    const target = room.members.find((member) => member.id === payload.memberId)
+    if (!target) throw new ClientError('Participante não encontrado.')
+    if (target.isHost || target.id === actor.id) throw new ClientError('O anfitrião não pode retirar-se desta forma.')
+    await removeRoomMember(room, target, true)
+    return { removed: true }
   })
+}
+
+async function withMatchPreparation<T>(room: OnlineRoom, action: () => Promise<T>): Promise<T> {
+  io.to(room.code).emit('match:preparing', { active: true })
+  try {
+    return await action()
+  } finally {
+    io.to(room.code).emit('match:preparing', { active: false })
+  }
 }
 
 async function startOnlineMatch(socket: AppSocket): Promise<{ started: true }> {
@@ -930,16 +1108,18 @@ async function startOnlineMatch(socket: AppSocket): Promise<{ started: true }> {
         id,
         name: `Equipa ${id}`,
         color: teamColors[index],
-        members: room.members.filter((member) => member.teamId === id).map(({ id: memberId, name, avatar, isBot }) => ({
-          id: memberId, name, avatar, isBot,
+        members: room.members.filter((member) => member.teamId === id).map(({ id: memberId, name, avatar }) => ({
+          id: memberId, name, avatar,
         })),
       }
     })
     const invalidTeam = teams.find((team) => team.members.length < 2 || team.members.length > 6)
     if (invalidTeam) throw new ClientError(`${invalidTeam.name} precisa de ter entre 2 e 6 participantes.`)
+    return withMatchPreparation(room, async () => {
     const cards = await loadPublishedCards()
-    if (cards.length < 65_000) {
-      throw new ClientError('O catálogo online precisa de pelo menos 65.000 cartas válidas para iniciar a partida.')
+    const requiredCardCount = room.teamCount * DEFAULT_BOARD_LENGTH
+    if (cards.length < requiredCardCount) {
+      throw new ClientError(`O baralho tem ${cards.length} cartas sem repetição; são necessárias ${requiredCardCount} para esta partida.`)
     }
     const matchId = randomUUID()
     const teamDatabaseIds = new Map<number, string>()
@@ -949,21 +1129,21 @@ async function startOnlineMatch(socket: AppSocket): Promise<{ started: true }> {
     const connection = await database.getConnection()
     try {
       await connection.beginTransaction()
-      match = startMatch(teams, cards, { allowRepeatedItems: true })
+      match = startMatch(teams, cards, room.gameMode === 'chaos' ? { chaos: { intensity: room.chaosIntensity, availableChallenges: playableChaosChallenges.filter((challenge) => (challenge !== 'mime' || (room.mediaSettings.videoEnabled && room.mediaSettings.mimeEnabled)) && (challenge !== 'sounds' || room.mediaSettings.audioEnabled)) } } : {})
       const firstTeam = currentTeam(match)
       const firstTurn = match.turn
       if (!firstTeam || !firstTurn) throw new Error('O motor não criou a primeira ronda.')
       firstGiver = firstTurn.role === 'human-gives'
-        ? room.members.find((member) => member.teamId === firstTeam.id && !member.isBot)
+        ? room.members.find((member) => member.teamId === firstTeam.id)
         : undefined
       const firstRecipient = firstGiver
-        ?? room.members.find((member) => member.teamId === firstTeam.id && !member.isBot)
-        ?? room.members.find((member) => member.id === room.hostId && !member.isBot)
-        ?? room.members.find((member) => !member.isBot)
+        ?? room.members.find((member) => member.teamId === firstTeam.id)
+        ?? room.members.find((member) => member.id === room.hostId)
+        ?? room.members[0]
 
       await connection.execute(
-        'INSERT INTO matches (id, room_id, mode, status) VALUES (?, ?, ?, ?)',
-        [matchId, room.id, 'online', 'playing'],
+        'INSERT INTO matches (id, room_id, mode, status, game_variant, chaos_intensity) VALUES (?, ?, ?, ?, ?, ?)',
+        [matchId, room.id, 'online', 'playing', room.gameMode, room.gameMode === 'chaos' ? room.chaosIntensity : null],
       )
       for (const team of match.teams) {
         const teamDatabaseId = randomUUID()
@@ -995,6 +1175,7 @@ async function startOnlineMatch(socket: AppSocket): Promise<{ started: true }> {
     const initialCardId = match.turn?.card.id
     if (!initialCardId) throw new Error('O baralho não atribuiu a primeira carta.')
     room.match = match
+    syncChaosAvailability(room)
     room.onlineDeck = {
       deck: [...match.deck],
       nextCardIndex: 1,
@@ -1010,6 +1191,7 @@ async function startOnlineMatch(socket: AppSocket): Promise<{ started: true }> {
     publishRoom(room)
     publishMatch(room)
     return { started: true }
+    })
   })
 }
 
@@ -1024,20 +1206,112 @@ async function startOnlineTurn(socket: AppSocket): Promise<{ started: true }> {
       throw new ClientError('Ainda não és responsável por iniciar esta jogada.')
     }
 
+    if (match.chaos?.phase === 'instructions' && (match.chaos.revealAt ?? 0) > Date.now()) throw new ClientError('Aguarda o resultado da roleta.')
+    if (match.chaos?.phase === 'ready' && (match.chaos.pendingWheels[match.turn.teamId] ?? 0) > 0) throw new ClientError('Esta equipa precisa de girar a roleta conquistada.')
+    if (match.chaos?.phase === 'ready' && (match.chaos.pendingChallenges[match.turn.teamId]?.length ?? 0) > 0) throw new ClientError('Esta equipa precisa de iniciar o desafio conquistado.')
+
     if (!room.turnDatabaseId) throw new Error('A jogada à espera não tem registo persistente.')
     const [updatedTurn] = await database.execute<ResultSetHeader>(
       'UPDATE match_turns SET started_at = CURRENT_TIMESTAMP WHERE id = ? AND started_at IS NULL',
       [room.turnDatabaseId],
     )
     if (updatedTurn.affectedRows !== 1) throw new Error('O registo da jogada não estava à espera do início.')
-    room.match = startCurrentTurn(match)
+    room.match = match.chaos?.phase === 'instructions' ? beginChaosChallenge(match) : startCurrentTurn(match)
     broadcastPrivateTurn(room)
     publishMatch(room)
     room.timer = setInterval(() => {
       void tickRoom(room).catch((error: unknown) => console.error('Falha ao atualizar a ronda:', error))
     }, 1000)
-    scheduleBotTurn(room)
     return { started: true }
+  })
+}
+
+async function spinChaosChallenge(socket: AppSocket, forced?: ChaosChallengeId): Promise<{ selected: ChaosChallengeId }> {
+  const room = getRoom(socket)
+  return withRoomLock(room, async () => {
+    const member = getMember(room, socket)
+    const match = room.match
+    if (!match?.chaos || match.status !== 'playing' || match.turnStatus !== 'waiting' || match.chaos.phase !== 'ready') {
+      throw new ClientError('A roleta não está disponível nesta fase.')
+    }
+    if (member.id !== room.starterMemberId) throw new ClientError('Só o jogador responsável pode girar a roleta.')
+    const eligibleMembers = room.members.filter((entry) => entry.teamId === match.turn?.teamId && entry.isOnline)
+    const choices = playableChaosChallenges.filter((challenge) => (challenge !== 'mime' || (room.mediaSettings.videoEnabled && room.mediaSettings.mimeEnabled)) && (challenge !== 'sounds' || room.mediaSettings.audioEnabled) && (challenge !== 'switch' || eligibleMembers.length >= 2) && (challenge !== 'forbidden' || Boolean(match.turn && isChaosCardApproved(match.turn.card))))
+    if (!choices.length) throw new ClientError('Não existem desafios disponíveis nesta sala.')
+    if (forced && !choices.includes(forced as (typeof playableChaosChallenges)[number])) throw new ClientError('Este desafio não está disponível nesta sala.')
+    const selected = forced ?? choices[randomInt(choices.length)]!
+    room.match = prepareChaosChallenge({ ...match, chaos: { ...match.chaos, availableChallenges: choices } }, selected)
+    if (room.match.chaos) room.match = { ...room.match, chaos: { ...room.match.chaos, revealAt: Date.now() + CHAOS_SPIN_MS } }
+    if (selected === 'switch') {
+      const previous = eligibleMembers.findIndex((entry) => entry.id === room.giverMemberId)
+      room.giverMemberId = eligibleMembers[(previous + 1) % eligibleMembers.length]?.id
+    }
+    broadcastPrivateTurn(room)
+    publishMatch(room)
+    return { selected }
+  })
+}
+
+async function useOnlineChaosPower(socket: AppSocket, rawPayload: unknown): Promise<{ used: true }> {
+  const { power } = validate(chaosPowerSchema, rawPayload)
+  const room = getRoom(socket)
+  return withRoomLock(room, async () => {
+    const member = getMember(room, socket)
+    const match = room.match
+    if (!match || member.id !== room.giverMemberId || member.teamId !== match.turn?.teamId) throw new ClientError('Só o jogador responsável pela equipa ativa pode usar um poder.')
+    if (power === 'new-card') {
+      const deck = room.onlineDeck
+      const matchId = room.matchId
+      const turnId = room.turnDatabaseId
+      const teamDatabaseId = room.teamDatabaseIds?.get(member.teamId)
+      if (!deck || !matchId || !turnId || !teamDatabaseId || !match.turn) throw new ClientError('Não é possível substituir a carta nesta fase.')
+      let index = deck.nextCardIndex
+      while (index < deck.deck.length && (deck.usedCardIds.has(deck.deck[index]!.id) || match.deck.findIndex((card) => card.id === deck.deck[index]!.id) < match.nextCardIndex)) index += 1
+      const replacement = deck.deck[index]
+      if (!replacement) throw new ClientError('Não há outra carta disponível para esta partida.')
+      const next = activateChaosPower(match, member.teamId, power, replacement)
+      if (next === match) throw new ClientError('Este poder não está disponível nesta fase.')
+      const connection = await database.getConnection()
+      try {
+        await connection.beginTransaction()
+        const [updated] = await connection.execute<ResultSetHeader>('UPDATE match_turns SET card_id = ? WHERE id = ? AND card_id = ? AND started_at IS NULL', [replacement.id, turnId, match.turn.card.id])
+        if (updated.affectedRows !== 1) throw new Error('A carta já não pode ser trocada.')
+        await connection.execute("UPDATE match_used_items SET usage_status = 'used' WHERE turn_id = ? AND card_id = ?", [turnId, match.turn.card.id])
+        await reserveTurnItems(connection, room, matchId, turnId, replacement, member.id, teamDatabaseId)
+        await connection.commit()
+      } catch (error) {
+        await connection.rollback()
+        throw error
+      } finally { connection.release() }
+      deck.nextCardIndex = index + 1
+      deck.usedCardIds.add(replacement.id)
+      room.match = next
+      syncChaosAvailability(room)
+      broadcastPrivateTurn(room)
+      publishMatch(room)
+      return { used: true }
+    }
+    const next = activateChaosPower(match, member.teamId, power)
+    if (next === match) throw new ClientError('Este poder não está disponível nesta fase.')
+    room.match = next
+    broadcastPrivateTurn(room)
+    publishMatch(room)
+    return { used: true }
+  })
+}
+
+async function testAwardChaosPower(socket: AppSocket, rawPayload: unknown): Promise<{ awarded: true }> {
+  if (process.env.MAXAKA_ENABLE_CHAOS_DEV !== 'true' || process.env.NODE_ENV === 'production') throw new ClientError('Teste de poder indisponível.')
+  const { power } = validate(chaosPowerSchema, rawPayload)
+  const room = getRoom(socket)
+  return withRoomLock(room, async () => {
+    const member = getMember(room, socket)
+    if (!member.isHost || !room.match?.turn) throw new ClientError('Só o anfitrião pode preparar um teste de poder.')
+    const next = awardChaosPower(room.match, room.match.turn.teamId, power)
+    if (next === room.match) throw new ClientError('O inventário está cheio ou a partida não está ativa.')
+    room.match = next
+    publishMatch(room)
+    return { awarded: true }
   })
 }
 
@@ -1054,14 +1328,17 @@ async function tickRoom(room: OnlineRoom): Promise<void> {
     await finishMatch(room)
     publishMatch(room)
     publishRoom(room)
+    if (current.secondsLeft <= 1 && current.turnStatus === 'active') io.to(room.code).emit('turn:time-expired')
     return
   }
+  if (current.chaos?.phase === 'memory' && next.chaos?.phase === 'active') broadcastPrivateTurn(room)
   if (next.turn !== current.turn) {
     if (room.timer) clearInterval(room.timer)
     room.timer = undefined
     const previousTurnId = room.turnDatabaseId
     await persistPositions(room)
     await startNextTurn(room, previousTurnId)
+    if (current.secondsLeft <= 1 && current.turnStatus === 'active') io.to(room.code).emit('turn:time-expired')
   } else {
     publishMatch(room)
   }
@@ -1080,13 +1357,12 @@ async function resolveOnlineItem(socket: AppSocket, rawPayload: unknown): Promis
     const team = match ? currentTeam(match) : undefined
     if (!match || match.status !== 'playing' || !turn || !team) throw new ClientError('Não há uma ronda ativa.')
     if (match.turnStatus !== 'active') throw new ClientError('Aguarda o jogador responsável iniciar a jogada.')
-    if (turn.role === 'automated') throw new ClientError('Os bots ainda estão a jogar esta ronda.')
-    if (member.isBot || member.teamId !== team.id) throw new ClientError('Só a equipa ativa pode responder.')
+    if (member.teamId !== team.id) throw new ClientError('Só a equipa ativa pode responder.')
     if (turn.role === 'human-gives' && room.giverMemberId !== member.id) throw new ClientError('Só quem recebeu a carta pode confirmar o acerto.')
 
-    const itemIndex = turn.itemIndex
+    const itemIndex = payload.itemIndex
     await persistResolvedItem(room, itemIndex, payload.correct)
-    const next = resolveCurrentItem(match, payload.correct)
+    const next = resolveCurrentItem(match, payload.correct, itemIndex)
     room.match = next
     await persistPositions(room)
     if (next.status === 'finished') {
@@ -1107,6 +1383,27 @@ async function resolveOnlineItem(socket: AppSocket, rawPayload: unknown): Promis
   })
 }
 
+async function selectOnlineItem(socket: AppSocket, rawPayload: unknown): Promise<{ selected: true }> {
+  const payload = validate(selectItemSchema, rawPayload)
+  const room = getRoom(socket)
+  return withRoomLock(room, async () => {
+    const member = getMember(room, socket)
+    const match = room.match
+    const turn = match?.turn
+    const team = match ? currentTeam(match) : undefined
+    if (!match || match.status !== 'playing' || !turn || !team) throw new ClientError('Não há uma ronda ativa.')
+    if (match.turnStatus !== 'active') throw new ClientError('Aguarda o início da jogada.')
+    if (member.teamId !== team.id || room.giverMemberId !== member.id) {
+      throw new ClientError('Só a pessoa que recebeu a carta pode selecionar um item.')
+    }
+    if (turn.results[payload.itemIndex] !== 'pending') throw new ClientError('Esse item já foi respondido.')
+    room.match = selectCurrentItem(match, payload.itemIndex)
+    broadcastPrivateTurn(room)
+    publishMatch(room)
+    return { selected: true }
+  })
+}
+
 function attachSession(socket: AppSocket): void {
   const rawToken = socket.handshake.auth?.sessionToken
   if (typeof rawToken !== 'string') return
@@ -1119,6 +1416,7 @@ function attachSession(socket: AppSocket): void {
   }
   associateSocket(socket, room, member)
   publishRoom(room)
+  if (member.isHost) publishJoinRequests(room)
   if (room.match) {
     publishMatch(room)
     broadcastPrivateTurn(room)
@@ -1222,19 +1520,7 @@ async function leaveRoom(socket: AppSocket): Promise<{ left: true }> {
       await socket.leave(room.code)
       return { left: true }
     }
-    removeMediaMember(room, member.id)
-    member.socketId = undefined
-    member.isOnline = false
-    if (member.sessionToken) sessions.delete(member.sessionToken)
-    member.sessionToken = undefined
-    if (room.status === 'open' || (room.status === 'finished' && !room.match)) {
-      room.members = room.members.filter((candidate) => candidate.id !== member.id)
-      await database.execute('DELETE FROM players WHERE id = ?', [member.id])
-    }
-    socket.data.memberId = undefined
-    socket.data.roomCode = undefined
-    await socket.leave(room.code)
-    publishRoom(room)
+    await removeRoomMember(room, member, false)
     return { left: true }
   })
 }
@@ -1244,7 +1530,11 @@ async function closeRoom(room: OnlineRoom, message: string): Promise<void> {
   room.closing = true
   room.status = 'finished'
   if (room.timer) clearInterval(room.timer)
-  if (room.botTimer) clearTimeout(room.botTimer)
+  for (const request of room.pendingJoinRequests.values()) {
+    clearTimeout(request.timeout)
+    request.socket.emit('room:join-result', { approved: false, message })
+  }
+  room.pendingJoinRequests.clear()
   io.to(room.code).emit('room:closed', { message })
 
   const connection = await database.getConnection()
@@ -1274,6 +1564,11 @@ async function closeRoom(room: OnlineRoom, message: string): Promise<void> {
   for (const member of room.members) {
     if (member.hostDisconnectTimer) clearTimeout(member.hostDisconnectTimer)
     if (member.sessionToken) sessions.delete(member.sessionToken)
+    const memberSocket = member.socketId ? io.sockets.sockets.get(member.socketId) : undefined
+    if (memberSocket) {
+      memberSocket.data.memberId = undefined
+      memberSocket.data.roomCode = undefined
+    }
     member.sessionToken = undefined
     member.socketId = undefined
     member.isOnline = false
@@ -1314,11 +1609,21 @@ io.on('connection', (socket) => {
 
   socket.on('room:create', (payload, ack) => withAck(ack, () => createRoom(socket, payload)))
   socket.on('room:join', (payload, ack) => withAck(ack, () => joinRoom(socket, payload)))
+  socket.on('room:join:decide', (payload, ack) => withAck(ack, () => decideJoinRequest(socket, payload)))
   socket.on('room:team', (payload, ack) => withAck(ack, () => moveMember(socket, payload)))
-  socket.on('room:add-bot', (payload, ack) => withAck(ack, () => addBot(socket, payload)))
+  socket.on('room:kick', (payload, ack) => withAck(ack, () => kickMember(socket, payload)))
   socket.on('room:leave', (ack) => withAck(ack, () => leaveRoom(socket)))
   socket.on('match:start', (ack) => withAck(ack, () => startOnlineMatch(socket)))
   socket.on('turn:start', (ack) => withAck(ack, () => startOnlineTurn(socket)))
+  socket.on('chaos:spin', (ack) => withAck(ack, () => spinChaosChallenge(socket)))
+  socket.on('chaos:test-select', (payload, ack) => withAck(ack, () => {
+    if (process.env.MAXAKA_ENABLE_CHAOS_DEV !== 'true' || process.env.NODE_ENV === 'production') throw new ClientError('Teste de desafio indisponível.')
+    const parsed = validate(z.object({ challenge: z.enum(playableChaosChallenges) }), payload)
+    return spinChaosChallenge(socket, parsed.challenge)
+  }))
+  socket.on('chaos:use-power', (payload, ack) => withAck(ack, () => useOnlineChaosPower(socket, payload)))
+  socket.on('chaos:test-award', (payload, ack) => withAck(ack, () => testAwardChaosPower(socket, payload)))
+  socket.on('match:select-item', (payload, ack) => withAck(ack, () => selectOnlineItem(socket, payload)))
   socket.on('match:resolve', (payload, ack) => withAck(ack, () => resolveOnlineItem(socket, payload)))
   socket.on('chat:send', (payload, ack) => withAck(ack, async () => sendChat(socket, payload)))
   socket.on('media:join', (ack) => withAck(ack, async () => joinMedia(socket)))
@@ -1331,6 +1636,14 @@ io.on('connection', (socket) => {
 })
 
 async function disconnectSocket(socket: AppSocket): Promise<void> {
+  for (const room of rooms.values()) {
+    for (const request of room.pendingJoinRequests.values()) {
+      if (request.socket.id !== socket.id) continue
+      clearTimeout(request.timeout)
+      room.pendingJoinRequests.delete(request.id)
+      publishJoinRequests(room)
+    }
+  }
   const room = socket.data.roomCode ? rooms.get(socket.data.roomCode) : undefined
   const member = room?.members.find((candidate) => candidate.id === socket.data.memberId)
   if (!room || !member || member.socketId !== socket.id) return
@@ -1357,7 +1670,6 @@ async function main(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     for (const room of [...rooms.values()]) {
       if (room.timer) clearInterval(room.timer)
-      if (room.botTimer) clearTimeout(room.botTimer)
       for (const member of room.members) {
         if (member.hostDisconnectTimer) clearTimeout(member.hostDisconnectTimer)
       }

@@ -6,12 +6,12 @@ import { startMatch } from './engine.ts'
 
 const teams = [
   { id: 1, name: 'Equipa 1', color: 'orange', members: [
-    { id: 'p1', name: 'Pessoa 1', avatar: '😀', isBot: false },
-    { id: 'p2', name: 'Pessoa 2', avatar: '😎', isBot: true },
+    { id: 'p1', name: 'Pessoa 1', avatar: 'maxaka-01' },
+    { id: 'p2', name: 'Pessoa 2', avatar: 'maxaka-02' },
   ] },
   { id: 2, name: 'Equipa 2', color: 'blue', members: [
-    { id: 'p3', name: 'Pessoa 3', avatar: '🥳', isBot: false },
-    { id: 'p4', name: 'Pessoa 4', avatar: '🤓', isBot: true },
+    { id: 'p3', name: 'Pessoa 3', avatar: 'maxaka-03' },
+    { id: 'p4', name: 'Pessoa 4', avatar: 'maxaka-04' },
   ] },
 ]
 
@@ -67,9 +67,29 @@ test('migrates legacy used-content history for cards with preserved IDs', () => 
 
   const usedContentIds = readLocalUsedContentIds(storage, [firstCard, previousVersionCard])
 
-  assert.equal(firstCard.id, 'maxaka-0001')
+  assert.match(firstCard.id, /^maxaka-unique-/u)
   assert.ok(firstCard.items.every((item) => usedContentIds.has(item.id)))
   assert.ok(previousVersionCard.items.every((item) => usedContentIds.has(item.id)))
+})
+
+test('keeps revised cards unavailable when the previous card ID was used', () => {
+  const storage = new MemoryStorage()
+  const revisedCard = localCards.find((card) => card.id.endsWith('-v2'))!
+  assert.ok(revisedCard)
+  storage.setItem('maxaka:used-cards:v2', JSON.stringify([revisedCard.id.slice(0, -3)]))
+
+  const usedContentIds = readLocalUsedContentIds(storage, localCards)
+  assert.ok(revisedCard.items.every((item) => usedContentIds.has(item.id)))
+  assert.equal(getCardsWithUnusedContent([revisedCard], usedContentIds).length, 0)
+})
+
+test('maps previously used spelling variants to the retained content', () => {
+  const storage = new MemoryStorage()
+  storage.setItem('maxaka:used-content:v3', JSON.stringify(['item-actor', 'item-cidade-de-maputo']))
+  const usedContentIds = readLocalUsedContentIds(storage, localCards)
+  assert.ok(usedContentIds.has('item-ator'))
+  assert.ok(usedContentIds.has('item-maputo'))
+  assert.ok(localCards.filter((card) => card.items.some((item) => usedContentIds.has(item.id))).length >= 2)
 })
 
 test('local history exposes only disjoint cards until content is exhausted', () => {

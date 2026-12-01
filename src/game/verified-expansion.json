@@ -1,0 +1,79 @@
+[
+  [
+    { "word": "Parque Nacional de Banhine", "hint": "Área protegida da província de Gaza conhecida pelas lagoas sazonais e avestruzes.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques/banhine/" },
+    { "word": "Cudo", "hint": "Antílope africano cujos machos têm chifres longos em espiral.", "category": "Animais", "reference": "https://nrwl.org/pt/species/._greater-kudu" },
+    { "word": "Mbira", "hint": "Instrumento tradicional africano tocado fazendo vibrar pequenas lâminas com os dedos.", "category": "Música", "reference": "https://ich.unesco.org/en/RL/art-of-crafting-and-playing-mbira-sansi-the-finger-plucking-traditional-musical-instrument-in-malawi-and-zimbabwe-01541" },
+    { "word": "Miriã", "hint": "Personagem bíblica que era irmã de Moisés e Arão.", "category": "Bíblia", "reference": "https://www.bibliaonline.com.br/ara/nm/26/59" },
+    { "word": "Zona húmida", "hint": "Área de terra que fica saturada ou coberta por água de forma permanente ou sazonal.", "category": "Natureza", "reference": "https://www.ramsar.org/news/global-actions-needed-restore-protect-worlds-natural-wetlands-0" }
+  ],
+  [
+    { "word": "Parque Nacional do Zinave", "hint": "Área protegida de Inhambane situada ao longo do rio Save.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques/zinave/" },
+    { "word": "Suricato", "hint": "Pequeno mamífero africano que vive em grupos e costuma vigiar em pé.", "category": "Animais", "reference": "https://www.zoo.df.gov.br/suricato" },
+    { "word": "Saxofone", "hint": "Instrumento de sopro de corpo metálico que usa uma palheta.", "category": "Música", "reference": "https://www.gov.br/funarte/pt-br/areas-artisticas/musica-2/repositorio-de-arquivos/ManualdeReparoeManutencaoOnline19618.pdf" },
+    { "word": "Raquel", "hint": "Personagem bíblica filha de Labão que se casou com Jacó.", "category": "Bíblia", "reference": "https://www.biblegateway.com/passage/?search=G%C3%AAnesis+29&version=NTLH" },
+    { "word": "Safári", "hint": "Excursão para observar animais selvagens no seu habitat.", "category": "Viagens", "reference": "https://www.infopedia.pt/dicionarios/lingua-portuguesa/saf%C3%A1ri" }
+  ],
+  [
+    { "word": "Reserva Nacional de Pomene", "hint": "Área de conservação de Inhambane com praias, mangais e savanas.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques/pomene/" },
+    { "word": "Ornitorrinco", "hint": "Mamífero semiaquático australiano que põe ovos e tem bico achatado.", "category": "Animais", "reference": "https://www.metropoles.com/ciencia/conheca-caracteristicas-ornitorrincos" },
+    { "word": "Acordeão", "hint": "Instrumento musical com teclas ou botões e um fole que abre e fecha.", "category": "Música", "reference": "https://conservatoriodeloule.pt/pt/a-nossa-oferta-educativa/instrumentos-e-canto/acordeao/" },
+    { "word": "Marta", "hint": "Personagem bíblica que recebeu Jesus em casa e era irmã de Maria.", "category": "Bíblia", "reference": "https://www.bibliaonline.com.br/ARC/lc/10/38-42" },
+    { "word": "Canoagem", "hint": "Modalidade aquática praticada em embarcações como canoas e caiaques.", "category": "Desporto", "reference": "https://comiteolimpicoportugal.pt/configuracoes/lista-de-modalidades-olimpicas/canoagem/" }
+  ],
+  [
+    { "word": "Parque Nacional de Mágoè", "hint": "Área protegida de Tete situada junto à albufeira de Cahora Bassa.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques/magoe/" },
+    { "word": "Leopardo", "hint": "Felino africano cuja pelagem pode apresentar manchas em forma de roseta.", "category": "Animais", "reference": "https://zoomorelia.michoacan.gob.mx/el-leopardo-africano-un-gran-felino-que-puedes-conocer-en-el-zoo-de-morelia/" },
+    { "word": "Harpa", "hint": "Instrumento musical de várias cordas, tocadas com os dedos.", "category": "Música", "reference": "https://cultura.rs.gov.br/upload/arquivos/carga20190600/17110012-tesauro-de-objetos-do-patrimonio-cultural-dos-museus-brasileiros.pdf" },
+    { "word": "Arão", "hint": "Irmão de Moisés que lançou o seu bastão diante do faraó.", "category": "Bíblia", "reference": "https://www.bibliaonline.com.br/ntlhce/ex/7/8-12" },
+    { "word": "Cometa", "hint": "Corpo celeste que pode formar uma cauda ao aproximar-se do Sol.", "category": "Ciência e corpo", "reference": "https://sgbeduca.cprm.gov.br/media/criancas/sistema_solar.pdf" }
+  ],
+  [
+    { "word": "Parque Nacional do Gilé", "hint": "Área protegida situada nos distritos de Gilé e Pebane, na Zambézia.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques/gile/" },
+    { "word": "Porco-espinho", "hint": "Roedor conhecido pelos espinhos que utiliza para se defender.", "category": "Animais", "reference": "https://www.inea.rj.gov.br/inea-registra-diversos-resgates-de-ourico-cacheiro/" },
+    { "word": "Clarinete", "hint": "Instrumento de sopro geralmente de madeira, com uma palheta simples.", "category": "Música", "reference": "https://www.fam.pt/pt/fundacao-e-escola/especializacoes-instrumentais/clarinete" },
+    { "word": "Sansão", "hint": "Personagem bíblica conhecida pela força e pela história com Dalila.", "category": "Bíblia", "reference": "https://www.bibliaonline.com.br/nvi/jz/16" },
+    { "word": "Fóssil", "hint": "Resto ou vestígio de um ser vivo antigo preservado, por exemplo, numa rocha.", "category": "Ciência e corpo", "reference": "https://sgb.gov.br/o-que-sao-e-como-se-formam-os-fosseis" }
+  ],
+  [
+    { "word": "Reserva Nacional de Marromeu", "hint": "Área protegida de Sofala que faz parte do complexo do delta do Zambeze.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques/marromeu/" },
+    { "word": "Pelicano", "hint": "Ave aquática de bico comprido com uma bolsa usada para apanhar peixes.", "category": "Animais", "reference": "https://michaelis.uol.com.br/palavra/4b8Gz/pelicano/" },
+    { "word": "Violoncelo", "hint": "Instrumento de cordas tocado na vertical, geralmente com arco e com o músico sentado.", "category": "Música", "reference": "https://www.fam.pt/pt/fundacao-e-escola/especializacoes-instrumentais/violoncelo" },
+    { "word": "Jacó", "hint": "Personagem bíblica pai de José e Benjamim.", "category": "Bíblia", "reference": "https://www.biblegateway.com/passage/?search=G%C3%AAnesis+29%3A1-36%3A5&version=ARC" },
+    { "word": "Lava", "hint": "Material rochoso em fusão que chega à superfície durante uma erupção.", "category": "Ciência e corpo", "reference": "https://sgb.gov.br/rochas" }
+  ],
+  [
+    { "word": "Parque Nacional de Chimanimani", "hint": "Área protegida de Manica que abrange o Monte Binga.", "category": "Geografia", "reference": "https://www.anac.gov.mz/parques_cats/parque-nacional/" },
+    { "word": "Gnu", "hint": "Antílope africano que pode deslocar-se em grandes manadas.", "category": "Animais", "reference": "https://www.rtp.pt/programa/tv/p14501" },
+    { "word": "Tuba", "hint": "Instrumento de sopro de metal conhecido pelo registo grave.", "category": "Música", "reference": "https://conservatoriodeloule.pt/pt/a-nossa-oferta-educativa/instrumentos-e-canto/tuba/" },
+    { "word": "Sara", "hint": "Personagem bíblica, mulher de Abraão e mãe de Isaque.", "category": "Bíblia", "reference": "https://www.bibliaonline.com.br/arc/gn/21/1-3" },
+    { "word": "Meteoro", "hint": "Rasto luminoso produzido quando material vindo do espaço atravessa a atmosfera.", "category": "Ciência e corpo", "reference": "https://www.gov.br/inpe/pt-br/area-conhecimento/engenharia-e-ciencias-espaciais/cgce/ciencia-espacial/astrofisica/mais-sobre-astronomia-1/chuvas-de-meteoros" }
+  ],
+  [
+    { "word": "Galileu Galilei", "hint": "Astrónomo italiano que realizou observações do céu com um telescópio.", "category": "Ciência e corpo", "reference": "https://www.minf.ufpa.br/luneta-de-galileu-1265-mm" },
+    { "word": "Zinédine Zidane", "hint": "Futebolista francês que marcou dois golos na final do Mundial de 1998.", "category": "Desporto", "reference": "https://inside.fifa.com/tournaments/mens/worldcup/2018russia/news/the-day-frances-world-cup-dream-came-true-2985189" },
+    { "word": "John Lennon", "hint": "Cantor e compositor britânico que integrou os Beatles.", "category": "Música", "reference": "https://rockhall.com/inductees/john-lennon/" },
+    { "word": "Júlio César", "hint": "General e governante da Roma Antiga.", "category": "História e personalidades", "reference": "https://www.wikidata.org/wiki/Q1048" },
+    { "word": "O Rei Leão", "hint": "Filme de animação da Disney sobre o leão Simba.", "category": "Cinema", "reference": "https://movies.disney.com/the-lion-king" }
+  ],
+  [
+    { "word": "Carl Sagan", "hint": "Astrónomo e divulgador científico que participou em missões espaciais da NASA.", "category": "Ciência e corpo", "reference": "https://starchild.gsfc.nasa.gov/docs/StarChild/whos_who_level2/sagan.html" },
+    { "word": "Rafael Nadal", "hint": "Tenista espanhol conhecido pelas várias vitórias no torneio de Roland Garros.", "category": "Desporto", "reference": "https://www.atptour.com/en/news/nadal-honour-roland-garros-2025" },
+    { "word": "Frédéric Chopin", "hint": "Compositor e pianista polaco conhecido pelas suas obras para piano.", "category": "Música", "reference": "https://chopin.nifc.pl/en/chopin/osoba/1_chopin_fryderyk" },
+    { "word": "Frida Kahlo", "hint": "Pintora mexicana conhecida pelos seus autorretratos.", "category": "História e personalidades", "reference": "https://www.museofridakahlo.org.mx/frida/" },
+    { "word": "Toy Story", "hint": "Filme de animação sobre brinquedos, incluindo Woody e Buzz Lightyear.", "category": "Cinema", "reference": "https://www.pixar.com/toy-story" }
+  ],
+  [
+    { "word": "Lineu", "hint": "Naturalista sueco que ajudou a estabelecer a classificação científica dos seres vivos.", "category": "Ciência e corpo", "reference": "https://www.nhm.ac.uk/discover/what-is-taxonomy.html" },
+    { "word": "Ayrton Senna", "hint": "Piloto brasileiro que conquistou três campeonatos mundiais de Fórmula 1.", "category": "Desporto", "reference": "https://www.senna.com/en/na-casa-do-rival-ha-exatos-29-anos-ayrton-senna-recebia-o-trofeu-de-tricampeao-mundial-em-paris/" },
+    { "word": "Bob Marley", "hint": "Cantor jamaicano associado à divulgação mundial do reggae.", "category": "Música", "reference": "https://www.bobmarley.com/history/" },
+    { "word": "Napoleão Bonaparte", "hint": "Governante francês que se tornou imperador em 1804.", "category": "História e personalidades", "reference": "https://www.napoleon.org/en/history-of-the-two-empires/articles/napoleonic-legitimacies-and-the-proclamation-of-empire/" },
+    { "word": "À Procura de Nemo", "hint": "Filme de animação em que um peixe chamado Marlin procura o filho.", "category": "Cinema", "reference": "https://www.pixar.com/finding-nemo" }
+  ],
+  [
+    { "word": "Blaise Pascal", "hint": "Matemático francês que desenvolveu uma máquina de calcular mecânica.", "category": "Ciência e corpo", "reference": "https://www.arts-et-metiers.net/musee/machine-arithmetique-de-pascal-6-chiffres-sans-sous-ni-deniers" },
+    { "word": "Pelé", "hint": "Futebolista brasileiro que venceu três campeonatos mundiais pela seleção do Brasil.", "category": "Desporto", "reference": "https://pt.uefa.com/news-media/news/027c-16f1af54e917-76ec064d9d35-1000--futebol-de-luto-por-pele/" },
+    { "word": "Miriam Makeba", "hint": "Cantora sul-africana que também se manifestou contra o apartheid.", "category": "Música", "reference": "https://africarenewal.un.org/en/magazine/peace-through-jazz-music" },
+    { "word": "Nefertiti", "hint": "Rainha do Antigo Egito, esposa do faraó Akhenaton.", "category": "História e personalidades", "reference": "https://dspace.sti.ufcg.edu.br/bitstream/riufcg/42046/1/BRUNA%20RAFAELA%20DE%20LIMA%20-%20TCC%20LIC.%20HIST%C3%93RIA%20CH%202019.pdf" },
+    { "word": "Frozen", "hint": "Filme de animação da Disney sobre as irmãs Anna e Elsa.", "category": "Cinema", "reference": "https://movies.disney.com/frozen" }
+  ]
+]

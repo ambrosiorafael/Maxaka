@@ -1,3 +1,5 @@
+@import 'tailwindcss';
+
 @font-face {
   font-family: 'Inter Variable';
   font-style: normal;
@@ -21,13 +23,18 @@
   --orange-dark: #c95603;
   --gold: #fdd202;
   --ink: #29261f;
+  --paper: #fffdf8;
   --display: 'Inter Variable', 'Segoe UI', sans-serif;
   --mono: 'Cascadia Code Variable', 'Cascadia Mono', monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
   font-family: var(--display);
   font-style: normal;
   font-weight: 400;
   color: var(--ink);
-  background: #fffdf8;
+  background: var(--paper);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -51,6 +58,7 @@ body {
   min-height: 100vh;
   margin: 0;
   font-family: var(--display);
+  font-size: var(--text-base);
   font-style: normal;
   font-weight: 400;
   line-height: 1.5;

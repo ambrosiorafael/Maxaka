@@ -2,14 +2,62 @@
 <html lang="pt">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#fffdf8" />
-    <meta name="description" content="MAXAKA — junta a malta, dá pistas e leva a tua equipa até à vitória." />
-    <title>MAXAKA — Joga à tua maneira</title>
+    <meta name="description" content="Junta a malta, dá pistas, adivinha palavras e leva a tua equipa até à vitória no MAXAKA." />
+    <meta name="color-scheme" content="light" />
+    <title>MAXAKA — Junta a malta. Solta a língua.</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
+      body { min-height: 100vh; background: #fff8ec; color: #29261f; font-family: system-ui, sans-serif; }
+      .startup-loader { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; overflow: hidden; padding: 32px 20px; background: radial-gradient(circle at 50% 37%, #fff 0, #fff9ee 38%, #ffefd9 100%); }
+      .startup-content { width: min(100%, 460px); display: flex; flex-direction: column; align-items: center; text-align: center; }
+      .startup-brand { color: #26221d; font-size: 15px; font-weight: 900; letter-spacing: .2em; }
+      .startup-brand span { color: #f67513; }
+      .startup-scene { position: relative; width: 250px; height: 210px; margin: 30px 0 12px; }
+      .startup-scene::before { content: ''; position: absolute; inset: 17px 20px 3px; border-radius: 50%; background: #ffe4bd; }
+      .startup-card { position: absolute; top: 38px; width: 104px; height: 136px; display: grid; place-items: center; border: 3px solid #29261f; border-radius: 18px; box-shadow: 0 7px 0 #29261f; font-size: 48px; font-weight: 900; line-height: 1; }
+      .startup-card-left { left: 25px; color: #fff; background: #f67818; transform: rotate(-16deg); animation: startup-left 1.8s ease-in-out infinite; }
+      .startup-card-right { right: 24px; color: #29261f; background: #ffd15a; transform: rotate(15deg); animation: startup-right 1.8s ease-in-out infinite; }
+      .startup-card-center { left: 74px; top: 27px; z-index: 1; color: #fffaf0; background: #318b70; transform: rotate(-2deg); animation: startup-center 1.8s ease-in-out infinite; }
+      .startup-spark { position: absolute; z-index: 2; color: #f67513; font-size: 29px; font-weight: 900; animation: startup-spark 1.8s ease-in-out infinite; }
+      .startup-spark-one { top: 11px; right: 28px; }
+      .startup-spark-two { bottom: 16px; left: 17px; color: #318b70; font-size: 22px; animation-delay: -.5s; }
+      .startup-content h1 { margin: 0; font-size: clamp(25px, 7vw, 34px); line-height: 1.15; letter-spacing: -.04em; }
+      .startup-content p { margin: 10px 0 22px; color: #776b5f; font-size: 15px; line-height: 1.5; }
+      .startup-progress { display: flex; align-items: center; gap: 7px; color: #a54b0a; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+      .startup-dots { display: flex; gap: 5px; margin-left: 3px; }
+      .startup-dots i { width: 7px; height: 7px; border-radius: 50%; background: #f67513; animation: startup-dot 1s ease-in-out infinite; }
+      .startup-dots i:nth-child(2) { animation-delay: .15s; }
+      .startup-dots i:nth-child(3) { animation-delay: .3s; }
+      @keyframes startup-left { 50% { transform: translate(-5px, -9px) rotate(-20deg); } }
+      @keyframes startup-right { 50% { transform: translate(5px, -9px) rotate(20deg); } }
+      @keyframes startup-center { 50% { transform: translateY(-12px) rotate(2deg); } }
+      @keyframes startup-spark { 50% { opacity: .45; transform: scale(.75) rotate(20deg); } }
+      @keyframes startup-dot { 50% { opacity: .35; transform: translateY(-4px); } }
+      @media (prefers-reduced-motion: reduce) { .startup-card, .startup-spark, .startup-dots i { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="startup-loader" role="status" aria-live="polite">
+        <div class="startup-content">
+          <div class="startup-brand">MAX<span>A</span>KA</div>
+          <div class="startup-scene" aria-hidden="true">
+            <div class="startup-card startup-card-left">M</div>
+            <div class="startup-card startup-card-right">!</div>
+            <div class="startup-card startup-card-center">?</div>
+            <span class="startup-spark startup-spark-one">✦</span>
+            <span class="startup-spark startup-spark-two">✦</span>
+          </div>
+          <h1>A diversão já vai começar!</h1>
+          <p>Estamos a preparar tudo para juntar a malta.</p>
+          <div class="startup-progress">A preparar o jogo <span class="startup-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Socket } from 'socket.io-client'
+import PlayerAvatar from './PlayerAvatar.tsx'
 import type {
   AckResult,
   ClientToServerEvents,
@@ -446,14 +447,14 @@ export default function RoomMedia({ socket, memberId, avatar, isHost, roomStatus
               </div>
               <div className="room-media-grid">
                 <article className="media-tile media-tile-local">
-                  <span className="media-tile-avatar" aria-hidden="true">{avatar}</span>
+                  <PlayerAvatar avatar={avatar} className="media-tile-avatar" />
                   <strong>Tu · {microphoneEnabled ? 'microfone ligado' : 'microfone desligado'}</strong>
                 </article>
                 {participants.map((participant) => {
                   return (
                     <article className="media-tile" key={participant.memberId}>
                       <audio autoPlay playsInline ref={(element) => { if (element) element.srcObject = participant.audioStream }} />
-                      <span className="media-tile-avatar" aria-hidden="true">{participant.memberAvatar}</span>
+                      <PlayerAvatar avatar={participant.memberAvatar} name={participant.memberName} className="media-tile-avatar" />
                       <strong>{participant.memberName}</strong>
                     </article>
                   )
@@ -464,10 +465,6 @@ export default function RoomMedia({ socket, memberId, avatar, isHost, roomStatus
           )}
         </>
       )}
-      <p className="media-privacy-note">
-        O microfone só é solicitado quando o ativares. Áudio P2P suporta até 6 pessoas por sala e depende das redes dos participantes; algumas ligações exigem um serviço TURN externo.
-        {settings.mimeEnabled ? ' A mímica está permitida.' : ' A mímica está desativada pelas regras desta sala.'}
-      </p>
       {notice && <p className="notice" role="status">{notice}</p>}
     </section>
   )

@@ -1,0 +1,22 @@
+[
+  { "id": "item-azagaia", "difficulty": "medio", "forbidden": ["Rapper", "Intervenção social", "Música", "Moçambique", "Letras"], "status": "pendente" },
+  { "id": "item-lizha-james", "difficulty": "medio", "forbidden": ["Cantora", "Música", "Moçambique", "Palco", "Artista"], "status": "pendente" },
+  { "id": "item-mr-bow", "difficulty": "medio", "forbidden": ["Cantor", "Música", "Moçambique", "Palco", "Artista"], "status": "pendente" },
+  { "id": "item-ziqo", "difficulty": "medio", "forbidden": ["Cantor", "Produtor", "Pandza", "Moçambique", "Música"], "status": "pendente" },
+  { "id": "item-neyma", "difficulty": "facil", "forbidden": ["Cantora", "Maguiguana", "Música", "Moçambique", "Palco"], "status": "pendente" },
+  { "id": "item-pande", "difficulty": "medio", "forbidden": ["Cantor", "Marrabenta", "Pandza", "Moçambique", "Música"], "status": "pendente" },
+  { "id": "item-xima", "difficulty": "facil", "forbidden": ["Farinha", "Milho", "Mandioca", "Refeição", "Panela"], "status": "pendente" },
+  { "id": "item-tchova", "difficulty": "facil", "forbidden": ["Carrinho", "Rodas", "Carga", "Empurrar", "Transporte"], "status": "pendente" },
+  { "id": "item-festival-da-marrabenta", "difficulty": "medio", "forbidden": ["Música", "Dança", "Evento", "Moçambique", "Ritmo"], "status": "pendente" },
+  { "id": "item-ilha-de-mocambique", "difficulty": "medio", "forbidden": ["Nampula", "Património Mundial", "UNESCO", "Ilha", "História"], "status": "pendente" },
+  { "id": "item-changana", "difficulty": "facil", "forbidden": ["Língua", "Bantu", "Sul", "Falar", "Moçambique"], "status": "pendente" },
+  { "id": "item-emakhuwa", "difficulty": "medio", "forbidden": ["Língua", "Bantu", "Falar", "Moçambique", "Comunicação"], "status": "pendente" },
+  { "id": "item-dhow", "difficulty": "dificil", "forbidden": ["Barco", "Vela", "Oceano Índico", "Navegar", "Embarcação"], "status": "pendente" },
+  { "id": "item-ghorwane", "difficulty": "medio", "forbidden": ["Banda", "Moçambique", "Música", "Ritmos", "Concerto"], "status": "pendente" },
+  { "id": "item-jose-craveirinha", "difficulty": "medio", "forbidden": ["Poeta", "Moçambique", "Prémio Camões", "Versos", "Literatura"], "status": "pendente" },
+  { "id": "item-malangatana", "difficulty": "medio", "forbidden": ["Pintor", "Poeta", "Moçambique", "Quadros", "Arte"], "status": "pendente" },
+  { "id": "item-paulina-chiziane", "difficulty": "medio", "forbidden": ["Romancista", "Niketche", "Moçambique", "Escritora", "Livro"], "status": "pendente" },
+  { "id": "item-mia-couto", "difficulty": "facil", "forbidden": ["Escritor", "Terra Sonâmbula", "Moçambique", "Romance", "Livro"], "status": "pendente" },
+  { "id": "item-chapa", "difficulty": "facil", "forbidden": ["Miniautocarro", "Transporte", "Passageiros", "Colectivo", "Paragem"], "status": "pendente" },
+  { "id": "item-tufo", "difficulty": "medio", "forbidden": ["Dança", "Suaíli", "Norte", "Moçambique", "Tradição"], "status": "pendente" }
+]

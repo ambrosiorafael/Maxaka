@@ -1,0 +1,5 @@
+ALTER TABLE card_items
+  MODIFY COLUMN text VARCHAR(255) NOT NULL;
+
+ALTER TABLE content_catalog
+  MODIFY COLUMN canonical_text VARCHAR(255) NOT NULL;

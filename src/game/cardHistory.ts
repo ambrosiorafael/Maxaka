@@ -1,4 +1,5 @@
 import type { GameCard } from './catalog.ts'
+import { canonicalHistoryContentId } from './contentIdentity.ts'
 
 const LOCAL_USED_CONTENT_KEY = 'maxaka:used-content:v3'
 const LEGACY_USED_CARD_KEY = 'maxaka:used-cards:v2'
@@ -27,11 +28,13 @@ export function readLocalUsedContentIds(storage: ContentHistoryStorage, cards: r
   if (legacyCards !== null) {
     const usedCardIds = parseStringSet(legacyCards, 'cartas')
     for (const card of cards) {
-      if (usedCardIds.has(card.id)) {
+      const previousCardId = card.id.endsWith('-v2') ? card.id.slice(0, -3) : card.id
+      if (usedCardIds.has(card.id) || usedCardIds.has(previousCardId)) {
         for (const item of card.items) usedContentIds.add(item.id)
       }
     }
   }
+  for (const contentId of usedContentIds) usedContentIds.add(canonicalHistoryContentId(contentId))
   return usedContentIds
 }
 

@@ -1,4 +1,6 @@
 import type { GameItem } from '../game/catalog.ts'
+import type { RankingEntry } from '../game/ranking.ts'
+import type { ChaosAchievementId, ChaosChallengeId, ChaosIntensity, ChaosPowerId } from '../game/chaos.ts'
 
 export type AckResult<T> = { ok: true; data: T } | { ok: false; error: string; redirectTo?: string }
 export type Ack<T> = (result: AckResult<T>) => void
@@ -8,16 +10,31 @@ export type RoomMemberView = {
   name: string
   avatar: string
   teamId: number
-  isBot: boolean
   isHost: boolean
   isOnline: boolean
 }
+
+export type PendingJoinRequestView = {
+  id: string
+  name: string
+  avatar: string
+  teamId: number
+  requestedAt: number
+}
+
+export type RoomJoinResultView =
+  | { approved: true; room: RoomStateView; sessionToken: string; memberId: string; serverUrl?: string }
+  | { approved: false; message: string }
+
+export type RoomSessionView = { room: RoomStateView; sessionToken: string; memberId: string; serverUrl?: string }
 
 export type RoomStateView = {
   code: string
   status: 'open' | 'playing' | 'finished'
   hostId: string
   teamCount: number
+  gameMode?: 'classic' | 'chaos'
+  chaosIntensity?: ChaosIntensity
   hintsEnabled: boolean
   mediaSettings: {
     audioEnabled: boolean
@@ -40,8 +57,11 @@ export type MatchStateView = {
   currentTeamName: string
   starterId: string | null
   secondsLeft: number
+  chaos?: { intensity: ChaosIntensity; phase: 'ready' | 'instructions' | 'memory' | 'active'; challenge: ChaosChallengeId | null; availableChallenges: ChaosChallengeId[]; memorySeconds: number; hintItemIndex: number | null; pendingWheels: Record<number, number>; pendingChallenges: Record<number, ChaosChallengeId[]>; achievements: Record<number, ChaosAchievementId[]>; lastEvent?: { id: number; teamId: number; label: string }; inventory: Record<number, ChaosPowerId[]>; activePower: ChaosPowerId | null; powerUsed: boolean; frozenSeconds: number; clockLimit: number; revealAt?: number }
   boardLength: number
   winnerTeamId: number | null
+  ranking?: RankingEntry[]
+  totalCorrectAnswers?: number
   turnIndex: number
   category: string
   teams: Array<{
@@ -49,11 +69,16 @@ export type MatchStateView = {
     name: string
     color: string
     position: number
+    correctAnswers?: number
+    completedCards?: number
+    bonusPoints?: number
+    perfectCards?: number
+    powersUsed?: number
+    challengesCompleted?: number
     members: Array<{
       id: string
       name: string
       avatar: string
-      isBot: boolean
     }>
   }>
 }
@@ -61,12 +86,14 @@ export type MatchStateView = {
 export type PrivateTurnView = {
   teamId: number
   turnIndex?: number
-  role: 'human-gives' | 'human-guesses' | 'watching' | 'automated'
+  role: 'human-gives' | 'human-guesses' | 'watching'
   itemIndex: number
   results?: Array<'pending' | 'correct' | 'skipped'>
   category: string
   starterId: string | null
   canStart: boolean
+  canUseLifeline?: boolean
+  forbiddenWords?: string[]
   item?: { hint?: string }
   items?: Array<Pick<GameItem, 'word'>>
 }
@@ -112,16 +139,29 @@ export interface ClientToServerEvents {
     name: string
     avatar: string
     teamCount: number
+    gameMode?: 'classic' | 'chaos'
+    chaosIntensity?: ChaosIntensity
     hintsEnabled?: boolean
     mediaSettings?: RoomStateView['mediaSettings']
-  }, ack: Ack<{ room: RoomStateView; sessionToken: string; memberId: string; serverUrl?: string }>) => void
-  'room:join': (payload: { code: string; name: string; avatar: string }, ack: Ack<{ room: RoomStateView; sessionToken: string; memberId: string; serverUrl?: string }>) => void
+  }, ack: Ack<RoomSessionView>) => void
+  'room:join': (payload: {
+    code: string
+    name: string
+    avatar: string
+    teamId?: number
+  }, ack: Ack<RoomSessionView | { requestPending: true }>) => void
+  'room:join:decide': (payload: { requestId: string; approved: boolean; teamId?: number }, ack: Ack<{ decided: true }>) => void
   'room:team': (payload: { memberId: string; teamId: number }, ack: Ack<{ room: RoomStateView }>) => void
-  'room:add-bot': (payload: { teamId: number }, ack: Ack<{ room: RoomStateView }>) => void
+  'room:kick': (payload: { memberId: string }, ack: Ack<{ removed: true }>) => void
   'room:leave': (ack: Ack<{ left: true }>) => void
   'match:start': (ack: Ack<{ started: true }>) => void
   'turn:start': (ack: Ack<{ started: true }>) => void
-  'match:resolve': (payload: { correct: boolean }, ack: Ack<{ resolved: true }>) => void
+  'chaos:spin': (ack: Ack<{ selected: ChaosChallengeId }>) => void
+  'chaos:test-select': (payload: { challenge: ChaosChallengeId }, ack: Ack<{ selected: ChaosChallengeId }>) => void
+  'chaos:use-power': (payload: { power: ChaosPowerId }, ack: Ack<{ used: true }>) => void
+  'chaos:test-award': (payload: { power: ChaosPowerId }, ack: Ack<{ awarded: true }>) => void
+  'match:select-item': (payload: { itemIndex: number }, ack: Ack<{ selected: true }>) => void
+  'match:resolve': (payload: { correct: boolean; itemIndex: number }, ack: Ack<{ resolved: true }>) => void
   'chat:send': (payload: { text: string }, ack: Ack<{ sent: true }>) => void
   'media:join': (ack: Ack<MediaJoinView>) => void
   'media:signal': (payload: { toMemberId: string; signal: MediaSignal }, ack: Ack<{ sent: true }>) => void
@@ -130,7 +170,13 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
+  'turn:time-expired': () => void
+  'match:preparing': (payload: { active: boolean }) => void
   'room:state': (room: RoomStateView) => void
+  'room:join-request': (request: PendingJoinRequestView) => void
+  'room:join-requests': (requests: PendingJoinRequestView[]) => void
+  'room:join-result': (result: RoomJoinResultView) => void
+  'room:removed': (payload: { message: string }) => void
   'match:state': (match: MatchStateView) => void
   'turn:private': (turn: PrivateTurnView) => void
   'chat:message': (message: ChatMessageView) => void

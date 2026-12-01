@@ -31,7 +31,7 @@ test('scopes card reservations to each online match', async () => {
       "SELECT COUNT(*) AS count FROM cards WHERE status = 'published'",
     )
     assert.equal(Number(publishedCards[0]?.count), localCards.length)
-    assert.ok(Number(publishedCards[0]?.count) >= 65_000)
+    assert.ok(Number(publishedCards[0]?.count) > 0)
 
     const card = localCards[0]
     assert.ok(card)

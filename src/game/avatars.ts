@@ -1,5 +1,5 @@
 export type AvatarOption = {
-  emoji: string
+  id: string
   name: string
 }
 
@@ -9,162 +9,106 @@ export type AvatarCategory = {
   avatars: AvatarOption[]
 }
 
-export const defaultAvatar = '🦁'
+export const defaultAvatar = 'maxaka-01'
 
 export const avatarCategories: AvatarCategory[] = [
   {
-    id: 'people',
+    id: 'pessoas',
     label: 'Pessoas',
     avatars: [
-      { emoji: '😀', name: 'Sorriso' },
-      { emoji: '😎', name: 'Óculos de sol' },
-      { emoji: '🥳', name: 'Festa' },
-      { emoji: '🤓', name: 'Estudioso' },
-      { emoji: '🤠', name: 'Cowboy' },
-      { emoji: '🧐', name: 'Investigador' },
-      { emoji: '😇', name: 'Anjo' },
-      { emoji: '🤩', name: 'Estrelas nos olhos' },
-      { emoji: '🥸', name: 'Disfarçado' },
-      { emoji: '😏', name: 'Sorriso confiante' },
-      { emoji: '🤗', name: 'Abraço' },
-      { emoji: '🤫', name: 'Silêncio' },
-      { emoji: '🤯', name: 'Surpreendido' },
-      { emoji: '😜', name: 'A piscar o olho' },
-      { emoji: '😴', name: 'A dormir' },
-      { emoji: '🫡', name: 'Saudação' },
+      { id: 'maxaka-01', name: 'Aventureiro' },
+      { id: 'maxaka-02', name: 'Exploradora' },
+      { id: 'maxaka-03', name: 'Inventor' },
+      { id: 'maxaka-04', name: 'Artista' },
+      { id: 'maxaka-05', name: 'Viajante' },
+      { id: 'maxaka-06', name: 'Desportista' },
     ],
   },
   {
-    id: 'fantasy',
-    label: 'Fantasia',
+    id: 'aventura',
+    label: 'Aventura',
     avatars: [
-      { emoji: '🦸', name: 'Super-herói' },
-      { emoji: '🦹', name: 'Supervilão' },
-      { emoji: '🧙', name: 'Feiticeiro' },
-      { emoji: '🧝', name: 'Elfo' },
-      { emoji: '🧛', name: 'Vampiro' },
-      { emoji: '🧟', name: 'Zumbi' },
-      { emoji: '🧞', name: 'Génio' },
-      { emoji: '👑', name: 'Coroa' },
-      { emoji: '🤖', name: 'Robô' },
-      { emoji: '👽', name: 'Alienígena' },
-      { emoji: '👻', name: 'Fantasma' },
-      { emoji: '💀', name: 'Esqueleto' },
-      { emoji: '🎅', name: 'Pai Natal' },
-      { emoji: '🧑‍🚀', name: 'Astronauta' },
-      { emoji: '🧑‍🎤', name: 'Cantor' },
-      { emoji: '🧑‍🎨', name: 'Artista' },
-      { emoji: '🧑‍🚒', name: 'Bombeiro' },
-      { emoji: '🧑‍💻', name: 'Programador' },
+      { id: 'maxaka-07', name: 'Caminhante' },
+      { id: 'maxaka-08', name: 'Navegadora' },
+      { id: 'maxaka-09', name: 'Cientista' },
+      { id: 'maxaka-10', name: 'Músico' },
+      { id: 'maxaka-11', name: 'Guardião' },
+      { id: 'maxaka-12', name: 'Capitã' },
     ],
   },
   {
-    id: 'animals',
-    label: 'Animais',
+    id: 'expressões',
+    label: 'Expressões',
     avatars: [
-      { emoji: '🐯', name: 'Tigre' },
-      { emoji: '🦁', name: 'Leão' },
-      { emoji: '🐺', name: 'Lobo' },
-      { emoji: '🦊', name: 'Raposa' },
-      { emoji: '🐼', name: 'Panda' },
-      { emoji: '🐻', name: 'Urso' },
-      { emoji: '🐸', name: 'Sapo' },
-      { emoji: '🐵', name: 'Macaco' },
-      { emoji: '🐶', name: 'Cão' },
-      { emoji: '🐱', name: 'Gato' },
-      { emoji: '🐴', name: 'Cavalo' },
-      { emoji: '🦄', name: 'Unicórnio' },
-      { emoji: '🦅', name: 'Águia' },
-      { emoji: '🦉', name: 'Coruja' },
-      { emoji: '🐧', name: 'Pinguim' },
-      { emoji: '🐨', name: 'Coala' },
-      { emoji: '🐮', name: 'Vaca' },
-      { emoji: '🐙', name: 'Polvo' },
-      { emoji: '🐘', name: 'Elefante' },
-      { emoji: '🦜', name: 'Papagaio' },
-      { emoji: '🐆', name: 'Leopardo' },
-      { emoji: '🐢', name: 'Tartaruga' },
-      { emoji: '🦒', name: 'Girafa' },
-      { emoji: '🐒', name: 'Macaco brincalhão' },
-      { emoji: '🦩', name: 'Flamingo' },
-      { emoji: '🦈', name: 'Tubarão' },
-      { emoji: '🐍', name: 'Cobra' },
+      { id: 'maxaka-13', name: 'Curioso' },
+      { id: 'maxaka-14', name: 'Confiante' },
+      { id: 'maxaka-15', name: 'Surpresa' },
+      { id: 'maxaka-16', name: 'Pensador' },
+      { id: 'maxaka-17', name: 'Sorridente' },
+      { id: 'maxaka-18', name: 'Concentrado' },
     ],
   },
   {
-    id: 'sports',
-    label: 'Desporto',
+    id: 'natureza',
+    label: 'Natureza',
     avatars: [
-      { emoji: '⚽', name: 'Futebol' },
-      { emoji: '🏀', name: 'Basquetebol' },
-      { emoji: '🏈', name: 'Futebol americano' },
-      { emoji: '⚾', name: 'Basebol' },
-      { emoji: '🎾', name: 'Ténis' },
-      { emoji: '🏆', name: 'Troféu' },
-      { emoji: '🥇', name: 'Medalha de ouro' },
-      { emoji: '🥉', name: 'Medalha de bronze' },
-      { emoji: '🏋️', name: 'Halterofilismo' },
-      { emoji: '🚴', name: 'Ciclismo' },
-      { emoji: '🏎️', name: 'Corrida automóvel' },
-      { emoji: '🎮', name: 'Jogos eletrónicos' },
-      { emoji: '👟', name: 'Corrida' },
-      { emoji: '🥊', name: 'Boxe' },
-      { emoji: '🏄', name: 'Surf' },
-      { emoji: '🤺', name: 'Esgrima' },
-      { emoji: '🥋', name: 'Artes marciais' },
-      { emoji: '🏅', name: 'Medalha desportiva' },
+      { id: 'maxaka-19', name: 'Lobito' },
+      { id: 'maxaka-20', name: 'Raposa' },
+      { id: 'maxaka-21', name: 'Coruja' },
+      { id: 'maxaka-22', name: 'Leão' },
+      { id: 'maxaka-23', name: 'Girafa' },
+      { id: 'maxaka-24', name: 'Panda' },
     ],
   },
   {
-    id: 'special',
-    label: 'Especiais MAXAKA',
+    id: 'criatividade',
+    label: 'Criatividade',
     avatars: [
-      { emoji: '🔥', name: 'Fogo' },
-      { emoji: '⚡', name: 'Raio' },
-      { emoji: '💎', name: 'Diamante' },
-      { emoji: '👑', name: 'Coroa MAXAKA' },
-      { emoji: '🌟', name: 'Estrela' },
-      { emoji: '☠️', name: 'Perigo' },
-      { emoji: '🎯', name: 'Alvo' },
-      { emoji: '🚀', name: 'Foguetão' },
-      { emoji: '💥', name: 'Explosão' },
-      { emoji: '🌀', name: 'Redemoinho' },
-      { emoji: '🔧', name: 'Ferramenta' },
-      { emoji: '🌍', name: 'Planeta Terra' },
-      { emoji: '🛡️', name: 'Escudo' },
-      { emoji: '🧿', name: 'Amuleto' },
-      { emoji: '🎭', name: 'Máscaras' },
-      { emoji: '🪄', name: 'Varinha mágica' },
-      { emoji: '💫', name: 'Brilho' },
-      { emoji: '🏴‍☠️', name: 'Bandeira pirata' },
+      { id: 'maxaka-25', name: 'Contadora de histórias' },
+      { id: 'maxaka-26', name: 'Construtor' },
+      { id: 'maxaka-27', name: 'Inventora' },
+      { id: 'maxaka-28', name: 'Fotógrafo' },
+      { id: 'maxaka-29', name: 'Jardineira' },
+      { id: 'maxaka-30', name: 'Explorador' },
     ],
   },
   {
-    id: 'skin-tones',
-    label: 'Tons de pele',
+    id: 'energia',
+    label: 'Energia',
     avatars: [
-      { emoji: '👨🏻', name: 'Homem, tom de pele claro' },
-      { emoji: '👨🏼', name: 'Homem, tom de pele claro médio' },
-      { emoji: '👨🏽', name: 'Homem, tom de pele médio' },
-      { emoji: '👨🏾', name: 'Homem, tom de pele escuro médio' },
-      { emoji: '👨🏿', name: 'Homem, tom de pele escuro' },
-      { emoji: '👩🏻', name: 'Mulher, tom de pele claro' },
-      { emoji: '👩🏼', name: 'Mulher, tom de pele claro médio' },
-      { emoji: '👩🏽', name: 'Mulher, tom de pele médio' },
-      { emoji: '👩🏾', name: 'Mulher, tom de pele escuro médio' },
-      { emoji: '👩🏿', name: 'Mulher, tom de pele escuro' },
-      { emoji: '🧑🏽', name: 'Pessoa, tom de pele médio' },
-      { emoji: '🧑🏿', name: 'Pessoa, tom de pele escuro' },
+      { id: 'maxaka-31', name: 'Corredora' },
+      { id: 'maxaka-32', name: 'Ciclista' },
+      { id: 'maxaka-33', name: 'Dançarino' },
+      { id: 'maxaka-34', name: 'Nadadora' },
+      { id: 'maxaka-35', name: 'Skatista' },
+      { id: 'maxaka-36', name: 'Capitão' },
     ],
   },
 ]
 
-export const avatarOptions = [...new Map(
-  avatarCategories.flatMap((category) => category.avatars).map((avatar) => [avatar.emoji, avatar]),
-).values()]
+export const avatarOptions = avatarCategories.flatMap((category) => category.avatars)
+export const avatarValues = new Set(avatarOptions.map(({ id }) => id))
 
-export const avatarValues = new Set(avatarOptions.map(({ emoji }) => emoji))
+// O servidor publicado anteriormente reconhece apenas estes avatares em emoji.
+// Mantemos um valor diferente para cada escolha até o servidor ser atualizado.
+const legacyAvatars = [
+  '😀', '😎', '🥳', '🤓', '🤠', '🧐', '😇', '🤩', '🥸', '😏', '🤗', '🤫',
+  '🤯', '😜', '😴', '🫡', '🦸', '🦹', '🧙', '🧝', '🧛', '🧟', '🧞', '👑',
+  '🤖', '👽', '👻', '💀', '🎅', '🐯', '🦁', '🐺', '🦊', '🐼', '🐻', '🐸',
+] as const
+
+export function getLegacyAvatar(value: string): string | undefined {
+  const index = avatarOptions.findIndex(({ id }) => id === value)
+  return index >= 0 ? legacyAvatars[index] : undefined
+}
 
 export function isAvatar(value: string): boolean {
   return avatarValues.has(value)
+}
+
+export function getAvatarUrl(value: string): string | null {
+  const legacyIndex = legacyAvatars.findIndex((avatar) => avatar === value)
+  const avatarId = isAvatar(value) ? value : avatarOptions[legacyIndex]?.id
+  if (!avatarId) return null
+  return `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(avatarId)}&backgroundColor=fff1df`
 }

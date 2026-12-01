@@ -1,6 +1,14 @@
 # MAXAKA
 
-Jogo web de palavras em React, TypeScript e Vite. Inclui partidas locais jogáveis e um modo online com salas, equipas, bots, chat e persistência MySQL.
+## Estado do MAXAKA Caos
+
+O modo Caos está em desenvolvimento: na build pública a seleção continua desativada. Existe uma versão local de testes com roleta, os desafios disponíveis, casas de presente, bónus, relâmpago, tempo, roleta, mímica e mistério, e os poderes congelar, multiplicador, tempo extra, nova carta e salva-vidas. As casas de roleta, mímica e mistério preparam o respetivo efeito para a próxima ronda da mesma equipa. O salva-vidas só pode ser consumido quando há uma pista escrita para o conteúdo selecionado. Mímica só é incluída quando existe comunicação visual; a atual sala online não dispõe de vídeo. Cinco conquistas são calculadas por equipa durante a partida; não há registo pessoal persistente. A casa de duelo, o escudo, os duelos, as restantes conquistas e a integração final ainda não estão concluídos. Não publiques esta versão como modo Caos concluído.
+
+O enriquecimento das cartas é acompanhado por `node --experimental-strip-types scripts/audit-chaos-enrichment.ts`. Para consultar lotes de até 250 itens pendentes usa `node --experimental-strip-types scripts/review-chaos-enrichment.ts listar 0`; `preparar 0` lista os que ainda não têm proposta, `progresso` mostra os totais e a ocupação dos lotes, e `rever <id>` permite corrigir, aprovar ou rejeitar um conteúdo. Os dados dos lotes são propostas pendentes; uma carta só pode ser considerada aprovada para Palavra proibida após a revisão humana dos cinco itens. Depois de atualizar os dados, o servidor de teste precisa de reiniciar para carregar a revisão; espera pelo fim das partidas antes de o fazer. As migrações `015` a `018` são necessárias no servidor atualizado; antes de aplicar em produção, confirma que não há partidas ativas e faz uma cópia de segurança da base.
+
+Para ativar o modo apenas numa instalação de desenvolvimento, usa uma base MySQL **isolada**, arranca o servidor com `MAXAKA_ENABLE_CHAOS_DEV=true` e `NODE_ENV=development`, e arranca o Vite com `VITE_ENABLE_CHAOS=true` e `VITE_REALTIME_PROXY_TARGET` apontado para o servidor de teste em `127.0.0.1`. O Vite recusa o modo de desenvolvimento se o proxy não for local; o servidor recusa criar salas Caos sem a flag ou em produção. Os controlos de teste da roleta e dos poderes existem apenas nesta configuração.
+
+Jogo web de palavras em React, TypeScript e Vite. Inclui partidas locais com participantes humanos e um modo online com salas, equipas, chat e persistência MySQL.
 
 ## Colocar online
 
@@ -48,7 +56,7 @@ npm install
 npm run dev
 ```
 
-Para testar salas online no modo local, o proxy do Vite usa `https://api.maxaka.com` por predefinição. Define `VITE_REALTIME_PROXY_TARGET` antes de iniciar o Vite para apontar a outro backend local ou de teste.
+Para testar salas online no modo local, o proxy do Vite usa `https://api.maxaka.com` por predefinição. Define `VITE_REALTIME_PROXY_TARGET` antes de iniciar o Vite para apontar a outro backend local ou de teste. O servidor Vite escuta também em IPv4 e na rede local; noutro dispositivo na mesma rede, abre o endereço IPv4 deste computador na porta `5173`.
 
 ## Executar com salas online
 
@@ -64,13 +72,21 @@ Copia `.env.example` para `.env` (em PowerShell: `Copy-Item .env.example .env`) 
 npm run dev:full
 ```
 
-O backend aplica as migrações e sincroniza o catálogo para MySQL ao arrancar. O catálogo base é combinado com as 15.000 cartas do JSON complementar anexado; a importação preserva os itens e as cinco categorias por carta, atribui IDs próprios e descarta combinações que já existam. O catálogo contém 29.982 combinações candidatas, mas cada baralho de partida é montado e embaralhado uma vez sem reutilizar nenhum item: os cinco conteúdos de uma carta não aparecem em nenhuma outra carta daquela partida. No modo online, o MySQL reserva cada conteúdo globalmente, inclusive entre equipes, salas, partidas e reconexões; um bloqueio serializa reservas concorrentes e o histórico sobrevive a reinícios. Nas partidas locais, o navegador guarda os conteúdos usados. Quando não houver cartas com cinco conteúdos inéditos, a distribuição pára sem criar um novo ciclo automaticamente.
+O backend aplica as migrações e sincroniza o catálogo para MySQL ao arrancar. O catálogo local contém 1.000 cartas e 5.000 conteúdos únicos segundo a auditoria de normalização e variantes conhecidas. Inclui 841 cartas preparadas a partir do ficheiro fornecido: como a fonte não continha pistas nem categorias por item, estes conteúdos são apresentados como conhecimentos gerais sem pista escrita. Executa `npm run audit:catalog` para verificar os totais, duplicados e cartas inválidas. No modo online, o MySQL regista os termos reservados em cada partida e o servidor partilha um único baralho embaralhado entre os jogadores e as reconexões daquela sala; partidas independentes podem reutilizar o catálogo. Nas partidas locais, o navegador guarda os conteúdos usados. Quando não houver cartas com cinco conteúdos inéditos, a distribuição pára sem reciclar termos.
 
-As 29.982 combinações candidatas usam os conteúdos anexados e o catálogo base. Como cada conteúdo é consumido no máximo uma vez, o número de turnos disponíveis é limitado pelo número de termos inéditos divididos por cinco, não pelas combinações possíveis. Para ampliar as campanhas, é necessário validar e adicionar mais conteúdos diferentes. O histórico local é específico a cada navegador e não é sincronizado com o histórico online. Em alternativa, inicia `npm run dev` e `npm run dev:server` em terminais separados. Para outro endereço do frontend, configura também `CLIENT_ORIGIN`. `HOST_RECONNECT_GRACE_MS` controla durante quanto tempo (1–300 segundos; predefinição 20 segundos) uma sala espera pela reconexão do anfitrião após uma desconexão inesperada.
+O histórico local é específico a cada navegador e não é sincronizado com o histórico online. Em alternativa, inicia `npm run dev` e `npm run dev:server` em terminais separados. Para outro endereço do frontend, configura também `CLIENT_ORIGIN`. `HOST_RECONNECT_GRACE_MS` controla durante quanto tempo (1–300 segundos; predefinição 20 segundos) uma sala espera pela reconexão do anfitrião após uma desconexão inesperada.
 
-Executa `npm test` para os testes do catálogo e do motor. Com MySQL configurado e as migrações aplicadas, `npm run test:db` testa a persistência entre ligações e a rejeição concorrente de uma reserva duplicada.
+As cartas corrigidas têm identificadores de versão novos: ao sincronizar o servidor, as versões antigas são arquivadas, preservando as referências das partidas históricas. A sincronização acontece no arranque do backend; planeia-a para depois de terminarem as salas em curso, pois reiniciar o processo encerra as respetivas partidas.
 
-As salas aceitam entre 2 e 5 equipas com 2 a 6 participantes por equipa; o anfitrião pode adicionar bots. Cada turno fica à espera do jogador designado carregar em START; só então o servidor inicia os 30 segundos. A equipa activa recebe apenas as pistas e o jogador que dá as pistas vê as respostas; as equipas adversárias recebem a carta completa para acompanhar a ronda. O servidor controla turnos, cronómetro, validação de acertos, chat, posições oficiais do tabuleiro e gravação dos resultados agregados. Nenhum conteúdo online volta a ser atribuído depois de reservado, nem a outra equipe, partida, sala ou instância. O tabuleiro inclui início, percurso numerado e chegada; as peças avançam com base no estado confirmado pelo servidor e cada navegador anima os passos localmente. Se o anfitrião sair voluntariamente, a sala é encerrada para todos; numa desconexão inesperada, há um período de tolerância para reconexão e, depois, a sala é encerrada.
+**Sincronização pública pendente:** o arranque atual sincroniza o catálogo automaticamente e não tem um bloqueio que espere pelo fim das partidas. Antes de o iniciar com a base online, confirma que não há salas ativas, executa a auditoria e faz uma cópia de segurança da base. O servidor local de teste usa uma base isolada; não representa a publicação do catálogo online.
+
+Executa `npm test` para os testes do catálogo e do motor. Com MySQL configurado e as migrações aplicadas, `npm run test:db` testa as reservas por partida. `npm run audit:catalog` verifica que o catálogo não tem termos duplicados nem cartas incompletas ou inválidas.
+
+Para exigir que a meta total esteja atingida, executa `npm run audit:catalog -- --require-target`. Este comando falha enquanto não existirem exactamente 1.000 cartas e 5.000 conteúdos únicos. A auditoria cobre normalização e variantes conhecidas, mas não garante a identificação de todas as equivalências de significado. As fontes dos conteúdos acrescentados no bloco verificado estão registadas em `src/game/verified-expansion.json`; as cartas fornecidas e as suas referências aos IDs originais estão em `src/game/provided-cards.json`.
+
+As salas aceitam entre 2 e 5 equipas com 2 a 6 participantes humanos por equipa. Cada turno fica à espera do jogador designado carregar em START; só então o servidor inicia os 30 segundos. O anfitrião pode retirar participantes durante a espera ou a partida. Durante uma partida, novos participantes podem pedir para entrar, escolher a equipa pretendida e aguardar a aprovação do anfitrião. Cada jogador também pode sair da sala durante a partida. O servidor controla turnos, cronómetro, validação de acertos, chat, posições oficiais do tabuleiro e gravação dos resultados agregados. Nenhum conteúdo online volta a ser atribuído depois de reservado, nem a outra equipa, partida, sala ou instância. O tabuleiro inclui início, percurso numerado e chegada; as peças avançam com base no estado confirmado pelo servidor e cada navegador anima os passos localmente. Se o anfitrião sair voluntariamente, a sala é encerrada para todos; numa desconexão inesperada, há um período de tolerância para reconexão e, depois, a sala é encerrada.
+
+A partida termina quando a primeira equipa alcança a meta. A classificação usa a pontuação do tabuleiro e mantém empates entre as restantes equipas; uma carta é considerada concluída quando os seus cinco itens foram respondidos ou passados. Os acertos e as cartas concluídas são acumulados durante toda a partida. A base online guarda esses totais em `match_results`; o modo local guarda o último resultado no navegador. O som de vitória é opcional e começa desligado. As colunas de estatísticas adicionadas pela migração 014 ficam vazias nos resultados históricos que não foram registados com esses totais.
 
 ### Escalar para várias instâncias
 
@@ -101,7 +117,7 @@ Não são necessárias contas: perfis são temporários e eliminados no fim da p
 
 ## Personagens e avatares
 
-O perfil disponibiliza uma galeria responsiva com seis categorias de emojis. A escolha é validada pelo servidor, guardada no registo temporário do jogador no MySQL durante a sala e conservada localmente no dispositivo para visitantes. Sem contas, a escolha local não sincroniza entre dispositivos. O avatar aparece na lista da sala, no chat e junto às equipas durante a partida; não altera a cor nem a posição da peça da equipa.
+O perfil disponibiliza 36 avatares DiceBear em seis categorias. A escolha usa IDs fixos, é validada pelo servidor, guardada ao continuar e conservada localmente no dispositivo para visitantes. Sem contas, a escolha local não sincroniza entre dispositivos. O avatar aparece na lista da sala, no chat e junto às equipas durante a partida; não altera a cor nem a posição da peça da equipa. Se o serviço de imagens não estiver disponível, a interface apresenta um ícone de utilizador como alternativa.
 
 ## Tipografia
 
@@ -120,11 +136,11 @@ Os testes cobrem as regras do motor local, o catálogo de avatares e a geração
 ## Funcionalidades e regras
 
 - Partidas locais e online, com cartas originais em português e cinco itens por carta.
-- Nas equipas mistas, os papéis alternam entre a pessoa a adivinhar pistas do bot e a dar pistas à equipa.
+- Partida local para quatro pessoas num só telemóvel, com duas equipas sugeridas e opção de ajustar os participantes.
+- Cada equipa tem participantes humanos; não existem participantes automáticos ou bots.
 - O anfitrião escolhe antes da partida se as pistas ficam activadas; por predefinição estão desactivadas e, quando activadas, cada pessoa pode carregá-las durante a sua vez.
-- Cronómetro de 30 segundos, acerto, passagem de item, avanço de uma casa e vitória ao alcançar a casa 30.
+- Cronómetro de 30 segundos, escolha de qualquer posição da carta, passagem de item, avanço de uma casa por acerto e vitória ao alcançar a casa 30.
 - Falar, escrever e fazer mímica são permitidos. Quem recebe a carta confirma os acertos.
-- Os bots usam simulação simples; não são um modelo de IA.
 - Chamadas de áudio P2P opcionais nas salas online, limitadas a seis participantes; não inclui vídeo e pode exigir um serviço TURN externo.
 - A secção “Apoiar o MAXAKA” apresenta opções de transferência manual e não confirma pagamentos automaticamente.
 - A secção “Suporte” reúne contacto por WhatsApp/telefone, FAQ e um formulário que apenas prepara uma mensagem para o WhatsApp; não cria tickets nem envia anexos automaticamente.
