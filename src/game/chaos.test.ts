@@ -14,18 +14,21 @@ describe('Preparação do modo Caos', () => {
       assert.equal(tiles.has(0), false)
       assert.equal(tiles.has(31), false)
       assert.ok([...tiles.keys()].every((position) => position > 0 && position < 31))
-      assert.ok([...tiles.values()].includes('wheel'))
+      assert.ok([...tiles.values()].includes('duel'))
+      assert.ok([...tiles.values()].includes('shield'))
     }
+    assert.ok([...extreme.values()].includes('wheel'))
   })
 
-  it('não oferece mímica ou sons sem comunicação apropriada nem palavras não validadas', () => {
+  it('permite mímica sem vídeo e continua a filtrar sons e palavras não validadas', () => {
     const enabled = chaosChallenges.map(({ id }) => id)
-    const available = availableChaosChallenges({ enabled, visualCommunication: false, audioCommunication: true, validatedForbiddenWords: false })
+    const available = availableChaosChallenges({ enabled, audioCommunication: true, validatedForbiddenWords: false })
     assert.ok(available.some(({ id }) => id === 'sounds'))
-    assert.ok(!available.some(({ id }) => id === 'mime' || id === 'forbidden'))
-    const offline = availableChaosChallenges({ enabled, visualCommunication: true, audioCommunication: true, validatedForbiddenWords: true })
+    assert.ok(available.some(({ id }) => id === 'mime'))
+    assert.ok(!available.some(({ id }) => id === 'forbidden'))
+    const offline = availableChaosChallenges({ enabled, audioCommunication: true, validatedForbiddenWords: true })
     assert.equal(offline.length, chaosChallenges.length)
-    assert.equal(availableChaosChallenges({ enabled: [], visualCommunication: true, audioCommunication: true, validatedForbiddenWords: true }).length, 0)
+    assert.equal(availableChaosChallenges({ enabled: [], audioCommunication: true, validatedForbiddenWords: true }).length, 0)
   })
 
   it('preserva pendentes e só admite carta com cinco revisões humanas válidas', () => {
@@ -49,7 +52,7 @@ describe('Preparação do modo Caos', () => {
     assert.ok(auditChaosEnrichment([card], reviewed).errors.length > 0)
   })
 
-  it('não cria duelos sem cartas aprovadas e prefere distribuições iguais', () => {
+  it('mantém o emparelhamento opcional de cartas equilibradas limitado a dados revistos', () => {
     const cards = localCards.slice(0, 3)
     assert.equal(findBalancedDuelCards(cards), null)
     const distributions = [['facil', 'facil', 'medio', 'dificil', 'dificil'], ['medio', 'medio', 'medio', 'medio', 'medio'], ['facil', 'facil', 'medio', 'dificil', 'dificil']] as const

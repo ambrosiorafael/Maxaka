@@ -13,7 +13,7 @@
     "audit:catalog": "tsx scripts/audit-catalog.ts",
     "audit:chaos": "tsx scripts/audit-chaos-enrichment.ts",
     "review:chaos": "tsx scripts/review-chaos-enrichment.ts",
-    "test": "tsx --test src/game/catalog.test.ts src/game/cardHistory.test.ts src/game/engine.test.ts src/game/chaos.test.ts src/game/ranking.test.ts src/game/avatars.test.ts server/media.test.ts",
+    "test": "tsx --test src/game/catalog.test.ts src/game/cardHistory.test.ts src/game/chaosAchievementHistory.test.ts src/game/engine.test.ts src/game/chaos.test.ts src/game/ranking.test.ts src/game/avatars.test.ts server/media.test.ts",
     "test:db": "tsx --test server/usage-ledger.integration.test.ts",
     "test:load:online": "node scripts/online-load-test.mjs",
     "preview": "vite preview"

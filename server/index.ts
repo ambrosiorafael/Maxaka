@@ -8,7 +8,7 @@ import { z, ZodError } from 'zod'
 import type { ResultSetHeader, RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
 import { isAvatar } from '../src/game/avatars.ts'
-import { awardChaosPower, beginChaosChallenge, currentTeam, DEFAULT_BOARD_LENGTH, endMatchForCardExhaustion, forfeitTeam, prepareChaosChallenge, replaceCurrentTurnCard, resolveCurrentItem, selectCurrentItem, startCurrentTurn, startMatch, tickMatch, activateChaosPower, type MatchState } from '../src/game/engine.ts'
+import { awardChaosPower, beginChaosChallenge, currentTeam, DEFAULT_BOARD_LENGTH, endMatchForCardExhaustion, forfeitTeam, prepareChaosChallenge, replaceCurrentTurnCard, resolveChaosDuelItem, resolveCurrentItem, selectChaosDuelItem, selectCurrentItem, startCurrentTurn, startMatch, tickMatch, activateChaosPower, type MatchState } from '../src/game/engine.ts'
 import { CHAOS_SPIN_MS, playableChaosChallenges, type ChaosChallengeId, type ChaosIntensity } from '../src/game/chaos.ts'
 import { chaosHintForCardItem, forbiddenWordsForCardItem, isChaosCardApproved } from '../src/game/chaos-enrichment.ts'
 import type { GameCard } from '../src/game/catalog.ts'
@@ -152,6 +152,7 @@ type OnlineRoom = {
   onlineDeck?: OnlineMatchDeck
   teamDatabaseIds?: Map<number, string>
   turnDatabaseId?: string
+  duelTurnDatabaseId?: string
   turnNumber: number
   giverMemberId?: string
   starterMemberId?: string
@@ -360,10 +361,12 @@ function syncChaosAvailability(room: OnlineRoom): void {
   const match = room.match
   if (!match?.chaos || !match.turn) return
   const onlineMembers = room.members.filter((member) => member.teamId === match.turn!.teamId && member.isOnline)
+  const activeTeams = match.teams.filter((team) => team.members.length > 0 && team.position < match.boardLength)
   const choices = playableChaosChallenges.filter((challenge) =>
-    (challenge !== 'mime' || (room.mediaSettings.videoEnabled && room.mediaSettings.mimeEnabled))
+    (challenge !== 'mime' || room.mediaSettings.mimeEnabled)
     && (challenge !== 'sounds' || room.mediaSettings.audioEnabled)
     && (challenge !== 'switch' || onlineMembers.length >= 2)
+    && (challenge !== 'duel' || activeTeams.length >= 2)
     && (challenge !== 'forbidden' || isChaosCardApproved(match.turn!.card)),
   )
   room.match = { ...match, chaos: { ...match.chaos, availableChallenges: choices } }
@@ -405,7 +408,33 @@ function matchView(room: OnlineRoom): MatchStateView | undefined {
     currentTeamName: team?.name ?? '',
     starterId: room.starterMemberId ?? null,
     secondsLeft: match.secondsLeft,
-    ...(match.chaos ? { chaos: { ...match.chaos } } : {}),
+    ...(match.chaos ? { chaos: {
+      intensity: match.chaos.intensity,
+      phase: match.chaos.phase,
+      challenge: match.chaos.challenge,
+      availableChallenges: [...match.chaos.availableChallenges],
+      memorySeconds: match.chaos.memorySeconds,
+      hintItemIndex: match.chaos.hintItemIndex,
+      pendingWheels: { ...match.chaos.pendingWheels },
+      pendingChallenges: { ...match.chaos.pendingChallenges },
+      achievements: { ...match.chaos.achievements },
+      completedChallenges: { ...match.chaos.completedChallenges },
+      shields: { ...match.chaos.shields },
+      ...(match.chaos.duel ? { duel: {
+        teamIds: [...match.chaos.duel.teamIds] as [number, number],
+        scores: {
+          [match.chaos.duel.teamIds[0]]: match.turn?.results.filter((result) => result === 'correct').length ?? 0,
+          [match.chaos.duel.teamIds[1]]: match.chaos.duel.opponentResults.filter((result) => result === 'correct').length,
+        },
+      } } : {}),
+      ...(match.chaos.lastEvent ? { lastEvent: { ...match.chaos.lastEvent } } : {}),
+      inventory: { ...match.chaos.inventory },
+      activePower: match.chaos.activePower,
+      powerUsed: match.chaos.powerUsed,
+      frozenSeconds: match.chaos.frozenSeconds,
+      clockLimit: match.chaos.clockLimit,
+      ...(match.chaos.revealAt !== undefined ? { revealAt: match.chaos.revealAt } : {}),
+    } } : {}),
     boardLength: match.boardLength,
     winnerTeamId: match.winnerTeamId,
     ...(match.status === 'finished' ? {
@@ -421,7 +450,7 @@ function matchView(room: OnlineRoom): MatchStateView | undefined {
       position: entry.position,
       correctAnswers: entry.correctAnswers,
       completedCards: entry.completedCards,
-      ...(match.chaos ? { bonusPoints: entry.bonusPoints, perfectCards: entry.perfectCards, powersUsed: entry.powersUsed, challengesCompleted: entry.challengesCompleted } : {}),
+      ...(match.chaos ? { bonusPoints: entry.bonusPoints, perfectCards: entry.perfectCards, powersUsed: entry.powersUsed, challengesCompleted: entry.challengesCompleted, duelsPlayed: entry.duelsPlayed, duelsWon: entry.duelsWon, shieldsUsed: entry.shieldsUsed } : {}),
       members: room.members
         .filter((member) => member.teamId === entry.id)
         .map(({ id, name, avatar }) => ({ id, name, avatar })),
@@ -434,11 +463,56 @@ function publishMatch(room: OnlineRoom): void {
   if (state) io.to(room.code).emit('match:state', state)
 }
 
+function getDuelGiver(room: OnlineRoom, teamId: number): RoomMember | undefined {
+  const match = room.match
+  const teammates = room.members.filter((member) => member.teamId === teamId)
+  if (!match || teammates.length === 0) return undefined
+  if (teamId === match.turn?.teamId) {
+    const activeGiver = teammates.find((member) => member.id === room.giverMemberId)
+    if (activeGiver) return activeGiver
+  }
+  const played = match.teamTurnsPlayed[teamId] ?? 0
+  return teammates[played % teammates.length]
+}
+
 function broadcastPrivateTurn(room: OnlineRoom, emit = true): void {
   const match = room.match
   const team = match ? currentTeam(match) : undefined
   const turn = match?.turn
   if (!match || !team || !turn) return
+
+  if (match.chaos?.duel) {
+    const duel = match.chaos.duel
+    for (const member of room.members) {
+      if (!member.socketId) continue
+      const side = duel.teamIds.indexOf(member.teamId)
+      const isParticipant = side >= 0
+      const card = side === 0 ? turn.card : side === 1 ? duel.opponentCard : undefined
+      const results = side === 0 ? turn.results : side === 1 ? duel.opponentResults : undefined
+      const itemIndex = side === 0 ? turn.itemIndex : side === 1 ? duel.opponentItemIndex : 0
+      const giver = isParticipant ? getDuelGiver(room, member.teamId) : undefined
+      const selectedItem = card?.items[itemIndex]
+      const common = {
+        teamId: member.teamId,
+        turnIndex: room.turnNumber,
+        itemIndex,
+        category: card?.category ?? turn.card.category,
+        starterId: giver?.id ?? null,
+        canStart: false,
+        ...(results ? { results: [...results] } : {}),
+      }
+      let privateTurn: PrivateTurnView
+      if (isParticipant && member.id === giver?.id && card) {
+        privateTurn = { ...common, role: 'human-gives', items: card.items.map(({ word }) => ({ word })) }
+      } else if (isParticipant && room.hintsEnabled && selectedItem) {
+        privateTurn = { ...common, role: 'human-guesses', item: { hint: selectedItem.hint } }
+      } else {
+        privateTurn = { ...common, role: 'watching' }
+      }
+      if (emit) io.to(member.socketId).emit('turn:private', privateTurn)
+    }
+    return
+  }
 
   const teammates = room.members.filter((member) => member.teamId === team.id)
   let giver: RoomMember | undefined
@@ -522,6 +596,9 @@ async function finishMatch(room: OnlineRoom): Promise<void> {
   await connection.beginTransaction()
   if (room.turnDatabaseId) {
     await connection.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [room.turnDatabaseId])
+  }
+  if (room.duelTurnDatabaseId) {
+    await connection.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [room.duelTurnDatabaseId])
   }
   await connection.execute("UPDATE match_used_items SET usage_status = 'used' WHERE match_id = ?", [matchId])
   const orderedTeams = rankTeams(match.teams, match.winnerTeamId)
@@ -635,9 +712,13 @@ async function persistTurn(room: OnlineRoom, previousTurnId?: string): Promise<v
       await connection.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [previousTurnId])
       await connection.execute("UPDATE match_used_items SET usage_status = 'used' WHERE turn_id = ?", [previousTurnId])
     }
+    if (room.duelTurnDatabaseId) {
+      await connection.execute('UPDATE match_turns SET ended_at = CURRENT_TIMESTAMP WHERE id = ?', [room.duelTurnDatabaseId])
+      await connection.execute("UPDATE match_used_items SET usage_status = 'used' WHERE turn_id = ?", [room.duelTurnDatabaseId])
+    }
     await connection.execute(
-      `INSERT INTO match_turns (id, match_id, team_id, player_id, card_id, turn_number)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO match_turns (id, match_id, team_id, player_id, card_id, turn_number, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
       [
         turnId,
         matchId,
@@ -658,6 +739,7 @@ async function persistTurn(room: OnlineRoom, previousTurnId?: string): Promise<v
     )
     await connection.commit()
     room.turnDatabaseId = turnId
+    room.duelTurnDatabaseId = undefined
     room.turnNumber = turnNumber
     broadcastPrivateTurn(room)
   } catch (error) {
@@ -668,19 +750,20 @@ async function persistTurn(room: OnlineRoom, previousTurnId?: string): Promise<v
   }
 }
 
-async function persistResolvedItem(room: OnlineRoom, itemIndex: number, correct: boolean): Promise<void> {
-  if (!room.match || !room.turnDatabaseId) throw new Error('A ronda ativa não tem registo persistente.')
-  const cardId = room.match.turn?.card.id
-  if (!cardId) throw new Error('A carta ativa não foi encontrada.')
+async function persistResolvedItem(room: OnlineRoom, itemIndex: number, correct: boolean, cardId?: string, turnId?: string): Promise<void> {
+  const resolvedCardId = cardId ?? room.match?.turn?.card.id
+  const resolvedTurnId = turnId ?? room.turnDatabaseId
+  if (!room.match || !resolvedTurnId) throw new Error('A ronda ativa não tem registo persistente.')
+  if (!resolvedCardId) throw new Error('A carta ativa não foi encontrada.')
   const [items] = await database.execute<Array<import('mysql2').RowDataPacket & { id: number }>>(
     'SELECT id FROM card_items WHERE card_id = ? AND item_order = ?',
-    [cardId, itemIndex],
+    [resolvedCardId, itemIndex],
   )
   const itemId = items[0]?.id
   if (!itemId) throw new Error('O item da carta não existe na base de dados.')
   await database.execute(
     'INSERT INTO turn_items (turn_id, card_item_id, is_correct) VALUES (?, ?, ?)',
-    [room.turnDatabaseId, itemId, correct],
+    [resolvedTurnId, itemId, correct],
   )
 }
 
@@ -1126,7 +1209,7 @@ async function startOnlineMatch(socket: AppSocket): Promise<{ started: true }> {
     const connection = await database.getConnection()
     try {
       await connection.beginTransaction()
-      match = startMatch(teams, cards, room.gameMode === 'chaos' ? { chaos: { intensity: room.chaosIntensity, availableChallenges: playableChaosChallenges.filter((challenge) => (challenge !== 'mime' || (room.mediaSettings.videoEnabled && room.mediaSettings.mimeEnabled)) && (challenge !== 'sounds' || room.mediaSettings.audioEnabled)) } } : {})
+      match = startMatch(teams, cards, room.gameMode === 'chaos' ? { chaos: { intensity: room.chaosIntensity, availableChallenges: playableChaosChallenges.filter((challenge) => (challenge !== 'mime' || room.mediaSettings.mimeEnabled) && (challenge !== 'sounds' || room.mediaSettings.audioEnabled)) } } : {})
       const firstTeam = currentTeam(match)
       const firstTurn = match.turn
       if (!firstTeam || !firstTurn) throw new Error('O motor não criou a primeira ronda.')
@@ -1208,12 +1291,42 @@ async function startOnlineTurn(socket: AppSocket): Promise<{ started: true }> {
     if (match.chaos?.phase === 'ready' && (match.chaos.pendingChallenges[match.turn.teamId]?.length ?? 0) > 0) throw new ClientError('Esta equipa precisa de iniciar o desafio conquistado.')
 
     if (!room.turnDatabaseId) throw new Error('A jogada à espera não tem registo persistente.')
-    const [updatedTurn] = await database.execute<ResultSetHeader>(
-      'UPDATE match_turns SET started_at = CURRENT_TIMESTAMP WHERE id = ? AND started_at IS NULL',
-      [room.turnDatabaseId],
-    )
-    if (updatedTurn.affectedRows !== 1) throw new Error('O registo da jogada não estava à espera do início.')
-    room.match = match.chaos?.phase === 'instructions' ? beginChaosChallenge(match) : startCurrentTurn(match)
+    const nextMatch = match.chaos?.phase === 'instructions' ? beginChaosChallenge(match) : startCurrentTurn(match)
+    const connection = await database.getConnection()
+    let duelTurnId: string | undefined
+    try {
+      await connection.beginTransaction()
+      const [updatedTurn] = await connection.execute<ResultSetHeader>(
+        'UPDATE match_turns SET started_at = CURRENT_TIMESTAMP WHERE id = ? AND started_at IS NULL',
+        [room.turnDatabaseId],
+      )
+      if (updatedTurn.affectedRows !== 1) throw new Error('O registo da jogada não estava à espera do início.')
+      const duel = nextMatch.chaos?.duel
+      if (duel) {
+        const opponentTeamDatabaseId = room.teamDatabaseIds?.get(duel.teamIds[1])
+        const opponentTeam = nextMatch.teams.find((entry) => entry.id === duel.teamIds[1])
+        if (!room.matchId || !opponentTeamDatabaseId || !opponentTeam) throw new Error('A equipa adversária do duelo não tem registo persistente.')
+        duelTurnId = randomUUID()
+        await connection.execute(
+          `INSERT INTO match_turns (id, match_id, team_id, player_id, card_id, turn_number)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [duelTurnId, room.matchId, opponentTeamDatabaseId, getDuelGiver(room, duel.teamIds[1])?.id ?? null, duel.opponentCard.id, room.turnNumber + 1],
+        )
+        await reserveTurnItems(connection, room, room.matchId, duelTurnId, duel.opponentCard, getDuelGiver(room, duel.teamIds[1])?.id ?? null, opponentTeamDatabaseId)
+      }
+      await connection.commit()
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+    room.match = nextMatch
+    if (duelTurnId && nextMatch.chaos?.duel) {
+      room.duelTurnDatabaseId = duelTurnId
+      room.turnNumber += 1
+      room.onlineDeck?.usedCardIds.add(nextMatch.chaos.duel.opponentCard.id)
+    }
     broadcastPrivateTurn(room)
     publishMatch(room)
     room.timer = setInterval(() => {
@@ -1233,7 +1346,8 @@ async function spinChaosChallenge(socket: AppSocket, forced?: ChaosChallengeId):
     }
     if (member.id !== room.starterMemberId) throw new ClientError('Só o jogador responsável pode girar a roleta.')
     const eligibleMembers = room.members.filter((entry) => entry.teamId === match.turn?.teamId && entry.isOnline)
-    const choices = playableChaosChallenges.filter((challenge) => (challenge !== 'mime' || (room.mediaSettings.videoEnabled && room.mediaSettings.mimeEnabled)) && (challenge !== 'sounds' || room.mediaSettings.audioEnabled) && (challenge !== 'switch' || eligibleMembers.length >= 2) && (challenge !== 'forbidden' || Boolean(match.turn && isChaosCardApproved(match.turn.card))))
+    const activeTeams = match.teams.filter((team) => team.members.length > 0 && team.position < match.boardLength)
+    const choices = playableChaosChallenges.filter((challenge) => (challenge !== 'mime' || room.mediaSettings.mimeEnabled) && (challenge !== 'sounds' || room.mediaSettings.audioEnabled) && (challenge !== 'switch' || eligibleMembers.length >= 2) && (challenge !== 'duel' || activeTeams.length >= 2) && (challenge !== 'forbidden' || Boolean(match.turn && isChaosCardApproved(match.turn.card))))
     if (!choices.length) throw new ClientError('Não existem desafios disponíveis nesta sala.')
     if (forced && !choices.includes(forced as (typeof playableChaosChallenges)[number])) throw new ClientError('Este desafio não está disponível nesta sala.')
     const selected = forced ?? choices[randomInt(choices.length)]!
@@ -1354,6 +1468,33 @@ async function resolveOnlineItem(socket: AppSocket, rawPayload: unknown): Promis
     const team = match ? currentTeam(match) : undefined
     if (!match || match.status !== 'playing' || !turn || !team) throw new ClientError('Não há uma ronda ativa.')
     if (match.turnStatus !== 'active') throw new ClientError('Aguarda o jogador responsável iniciar a jogada.')
+    if (match.chaos?.duel) {
+      const duel = match.chaos.duel
+      if (!duel.teamIds.includes(member.teamId)) throw new ClientError('Só as equipas do duelo podem responder.')
+      if (getDuelGiver(room, member.teamId)?.id !== member.id) throw new ClientError('Só quem recebeu a carta pode confirmar o acerto.')
+      const isInitiator = duel.teamIds[0] === member.teamId
+      const card = isInitiator ? turn.card : duel.opponentCard
+      const turnId = isInitiator ? room.turnDatabaseId : room.duelTurnDatabaseId
+      if (!turnId) throw new Error('O lado do duelo não tem registo persistente.')
+      const next = resolveChaosDuelItem(match, member.teamId, payload.correct, payload.itemIndex)
+      if (next === match) throw new ClientError('Esse item já foi respondido ou não pertence à equipa.')
+      await persistResolvedItem(room, payload.itemIndex, payload.correct, card.id, turnId)
+      room.match = next
+      await persistPositions(room)
+      if (next.status === 'finished') {
+        await finishMatch(room)
+        publishMatch(room)
+        publishRoom(room)
+      } else if (next.chaos?.duel) {
+        broadcastPrivateTurn(room)
+        publishMatch(room)
+      } else {
+        if (room.timer) clearInterval(room.timer)
+        room.timer = undefined
+        await startNextTurn(room, room.turnDatabaseId)
+      }
+      return { resolved: true }
+    }
     if (member.teamId !== team.id) throw new ClientError('Só a equipa ativa pode responder.')
     if (turn.role === 'human-gives' && room.giverMemberId !== member.id) throw new ClientError('Só quem recebeu a carta pode confirmar o acerto.')
 
@@ -1390,6 +1531,17 @@ async function selectOnlineItem(socket: AppSocket, rawPayload: unknown): Promise
     const team = match ? currentTeam(match) : undefined
     if (!match || match.status !== 'playing' || !turn || !team) throw new ClientError('Não há uma ronda ativa.')
     if (match.turnStatus !== 'active') throw new ClientError('Aguarda o início da jogada.')
+    if (match.chaos?.duel) {
+      if (!match.chaos.duel.teamIds.includes(member.teamId) || getDuelGiver(room, member.teamId)?.id !== member.id) {
+        throw new ClientError('Só quem recebeu a carta numa equipa do duelo pode selecionar um item.')
+      }
+      const next = selectChaosDuelItem(match, member.teamId, payload.itemIndex)
+      if (next === match) throw new ClientError('Esse item já foi respondido.')
+      room.match = next
+      broadcastPrivateTurn(room)
+      publishMatch(room)
+      return { selected: true }
+    }
     if (member.teamId !== team.id || room.giverMemberId !== member.id) {
       throw new ClientError('Só a pessoa que recebeu a carta pode selecionar um item.')
     }

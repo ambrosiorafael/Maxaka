@@ -6,8 +6,10 @@ import {
   forfeitTeam,
   beginChaosChallenge,
   prepareChaosChallenge,
+  resolveChaosDuelItem,
   replaceCurrentTurnCard,
   resolveCurrentItem,
+  selectChaosDuelItem,
   selectCurrentItem,
   startCurrentTurn,
   startMatch,
@@ -39,6 +41,99 @@ const humanTeams = [
 ]
 
 describe('MAXAKA match engine', () => {
+  it('runs distinct simultaneous duel cards and awards the winner three spaces', () => {
+    let match = startMatch(humanTeams, localCards, { random: () => 0.4, chaos: { intensity: 'normal' } })
+    match = beginChaosChallenge(prepareChaosChallenge(match, 'duel'))
+    const duel = match.chaos?.duel
+    assert.ok(duel)
+    assert.equal(match.turnStatus, 'active')
+    assert.equal(match.secondsLeft, TURN_SECONDS)
+    assert.notEqual(match.turn?.card.id, duel.opponentCard.id)
+    assert.equal(resolveCurrentItem(match, true), match)
+
+    match = selectChaosDuelItem(match, duel.teamIds[0], 2)
+    match = resolveChaosDuelItem(match, duel.teamIds[0], true, 2)
+    for (let index = 0; index < 5; index += 1) {
+      if (index !== 2) match = resolveChaosDuelItem(match, duel.teamIds[0], index < 3, index)
+    }
+    match = resolveChaosDuelItem(match, duel.teamIds[1], true, 0)
+    match = resolveChaosDuelItem(match, duel.teamIds[1], true, 1)
+    for (let index = 2; index < 5; index += 1) match = resolveChaosDuelItem(match, duel.teamIds[1], false, index)
+
+    const winner = match.teams.find((team) => team.id === duel.teamIds[0])!
+    const loser = match.teams.find((team) => team.id === duel.teamIds[1])!
+    assert.equal(winner.position, 3)
+    assert.equal(loser.position, 0)
+    assert.equal(winner.duelsWon, 1)
+    assert.equal(loser.duelsPlayed, 1)
+    assert.ok(match.chaos?.achievements[winner.id]?.includes('duelist'))
+    assert.equal(match.chaos?.duel, undefined)
+    assert.equal(match.turn?.teamId, winner.id)
+  })
+
+  it('consumes a shield on a duel loss and advances both teams on a tie', () => {
+    let match = startMatch(humanTeams, localCards, { random: () => 0.4, chaos: { intensity: 'normal' } })
+    match = beginChaosChallenge(prepareChaosChallenge(match, 'duel'))
+    const duel = match.chaos!.duel!
+    const [winnerId, loserId] = duel.teamIds
+    match = {
+      ...match,
+      teams: match.teams.map((team) => ({ ...team, position: team.id === winnerId ? 2 : 4 })),
+      chaos: { ...match.chaos!, shields: { ...match.chaos!.shields, [loserId]: 1 } },
+    }
+    for (let index = 0; index < 2; index += 1) match = resolveChaosDuelItem(match, winnerId, true, index)
+    for (let index = 2; index < 5; index += 1) match = resolveChaosDuelItem(match, winnerId, false, index)
+    for (let index = 0; index < 5; index += 1) match = resolveChaosDuelItem(match, loserId, index === 0, index)
+    assert.equal(match.teams.find((team) => team.id === winnerId)?.position, 5)
+    assert.equal(match.teams.find((team) => team.id === loserId)?.position, 4)
+    assert.equal(match.chaos?.shields[loserId], 0)
+    assert.equal(match.teams.find((team) => team.id === loserId)?.shieldsUsed, 1)
+    assert.ok(match.chaos?.achievements[loserId]?.includes('guardian'))
+
+    let tie = startMatch(humanTeams, localCards, { random: () => 0.4, chaos: { intensity: 'normal' } })
+    tie = beginChaosChallenge(prepareChaosChallenge(tie, 'duel'))
+    const tieDuel = tie.chaos!.duel!
+    for (let index = 0; index < 5; index += 1) {
+      tie = resolveChaosDuelItem(tie, tieDuel.teamIds[0], index < 2, index)
+      tie = resolveChaosDuelItem(tie, tieDuel.teamIds[1], index < 2, index)
+    }
+    assert.equal(tie.teams.find((team) => team.id === tieDuel.teamIds[0])?.position, 1)
+    assert.equal(tie.teams.find((team) => team.id === tieDuel.teamIds[1])?.position, 1)
+  })
+
+  it('ends an unfinished duel when its shared timer expires', () => {
+    let match = startMatch(humanTeams, localCards, { random: () => 0.4, chaos: { intensity: 'normal' } })
+    match = beginChaosChallenge(prepareChaosChallenge(match, 'duel'))
+    for (let second = 0; second < TURN_SECONDS; second += 1) match = tickMatch(match)
+    assert.equal(match.chaos?.duel, undefined)
+    assert.equal(match.turnStatus, 'waiting')
+    assert.equal(match.teams.reduce((sum, team) => sum + (team.duelsPlayed ?? 0), 0), 2)
+  })
+
+  it('resolves a duel if one participating team forfeits in a match with other active teams', () => {
+    const teams = [...humanTeams, {
+      id: 3,
+      name: 'Equipa 3',
+      color: 'green',
+      members: [
+        { id: 'human-5', name: 'Ena', avatar: 'maxaka-05' },
+        { id: 'human-6', name: 'Uma', avatar: 'maxaka-06' },
+      ],
+    }]
+    let match = startMatch(teams, localCards, { random: () => 0.4, chaos: { intensity: 'normal' } })
+    match = beginChaosChallenge(prepareChaosChallenge(match, 'duel'))
+    const forfeitedTeamId = match.chaos!.duel!.teamIds[1]
+    const winnerTeamId = match.chaos!.duel!.teamIds[0]
+    const expectedNextTeamId = teams[(teams.findIndex((team) => team.id === forfeitedTeamId) + 1) % teams.length]!.id
+    match = { ...match, teams: match.teams.map((team) => team.id === forfeitedTeamId ? { ...team, members: [] } : team) }
+    match = forfeitTeam(match, forfeitedTeamId)
+
+    assert.equal(match.status, 'playing')
+    assert.equal(match.chaos?.duel, undefined)
+    assert.equal(match.teams.find((team) => team.id === winnerTeamId)?.duelsWon, 1)
+    assert.equal(match.turn?.teamId, expectedNextTeamId)
+  })
+
   it('mantém o cronómetro parado nas instruções e aplica tempos do Caos apenas à ronda', () => {
     for (const [challenge, expected] of [['lightning', 15], ['extra-time', 45]] as const) {
       let match = startMatch(humanTeams, localCards, { random: () => 0.4, chaos: { intensity: 'normal' } })
@@ -132,6 +227,28 @@ describe('MAXAKA match engine', () => {
     assert.ok(match.chaos?.achievements[id].includes('lightning'))
     assert.ok(match.chaos?.achievements[id].includes('chaos-master'))
     assert.equal(match.teams.find((team) => team.id === id)?.challengesCompleted, 3)
+  })
+
+  it('desbloqueia variedade após cinco desafios distintos e Campeão ao vencer em Caos', () => {
+    let match = startMatch(humanTeams, localCards, { random: () => 0.4, boardLength: 99, chaos: { intensity: 'normal' } })
+    const targetTeamId = match.turn!.teamId
+    for (const challenge of ['double', 'lightning', 'mime', 'mystery', 'one-word'] as const) {
+      match = beginChaosChallenge(prepareChaosChallenge(match, challenge))
+      for (let item = 0; item < 5; item += 1) match = resolveCurrentItem(match, false)
+      if (match.turn?.teamId !== targetTeamId) {
+        match = startCurrentTurn(match)
+        for (let item = 0; item < 5; item += 1) match = resolveCurrentItem(match, false)
+      }
+    }
+    assert.ok(match.chaos?.achievements[targetTeamId]?.includes('versatile'))
+
+    let winnerMatch = startMatch(humanTeams, localCards, { random: () => 0.4, boardLength: 2, chaos: { intensity: 'normal' } })
+    const winnerTeamId = winnerMatch.turn!.teamId
+    winnerMatch = startCurrentTurn(winnerMatch)
+    winnerMatch = resolveCurrentItem(winnerMatch, true)
+    winnerMatch = resolveCurrentItem(winnerMatch, true)
+    assert.equal(winnerMatch.winnerTeamId, winnerTeamId)
+    assert.ok(winnerMatch.chaos?.achievements[winnerTeamId]?.includes('champion'))
   })
 
   it('regista Rei da mímica apenas depois de três cartas perfeitas nesse desafio', () => {

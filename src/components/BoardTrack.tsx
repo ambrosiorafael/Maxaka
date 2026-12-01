@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { gameCategories } from '../game/categories.ts'
 import { createTrackPositions } from './boardTrackLayout.ts'
-import { CircleDot, Clock3, EyeOff, Gift, Hand, Star, Zap } from 'lucide-react'
+import { CircleDot, Clock3, EyeOff, Gift, Hand, Shield, Star, Swords, Zap } from 'lucide-react'
 import { chaosBoardTiles, type ChaosChallengeId, type ChaosIntensity } from '../game/chaos.ts'
 
 export type BoardTeam = {
@@ -138,7 +138,7 @@ export default function BoardTrack({ teams, boardLength, activeTeamId, chaosInte
           const category = categories[index % categories.length]
           if (!category) return null
           const tile = specialTiles.get(index)
-          const specialName = tile === 'gift' ? 'Presente' : tile === 'star' ? 'Bónus' : tile === 'lightning' ? 'Relâmpago' : tile === 'clock' ? 'Tempo' : tile === 'wheel' ? 'Roleta' : tile === 'mime' && enabledChallenges.includes('mime') ? 'Mímica' : tile === 'mystery' && enabledChallenges.includes('mystery') ? 'Mistério' : null
+          const specialName = tile === 'gift' ? 'Presente' : tile === 'star' ? 'Bónus' : tile === 'lightning' ? 'Relâmpago' : tile === 'clock' ? 'Tempo' : tile === 'wheel' ? 'Roleta' : tile === 'duel' && enabledChallenges.includes('duel') ? 'Duelo' : tile === 'shield' ? 'Escudo' : tile === 'mime' && enabledChallenges.includes('mime') ? 'Mímica' : tile === 'mystery' && enabledChallenges.includes('mystery') ? 'Mistério' : null
           const visibleLabel = isStart ? 'INÍCIO' : specialName ?? category.shortLabel
 
           return (
@@ -154,7 +154,7 @@ export default function BoardTrack({ teams, boardLength, activeTeamId, chaosInte
               style={{ left: `${position.x}%`, top: `${position.y}%` }}
             >
               <span className={`track-category-band track-category-${category.color}`} aria-hidden="true" />
-              {specialName && <span className="chaos-track-icon" aria-hidden="true">{tile === 'gift' ? <Gift size={12} /> : tile === 'star' ? <Star size={12} /> : tile === 'clock' ? <Clock3 size={12} /> : tile === 'wheel' ? <CircleDot size={12} /> : tile === 'mime' ? <Hand size={12} /> : tile === 'mystery' ? <EyeOff size={12} /> : <Zap size={12} />}</span>}
+              {specialName && <span className="chaos-track-icon" aria-hidden="true">{tile === 'gift' ? <Gift size={12} /> : tile === 'star' ? <Star size={12} /> : tile === 'clock' ? <Clock3 size={12} /> : tile === 'wheel' ? <CircleDot size={12} /> : tile === 'shield' ? <Shield size={12} /> : tile === 'duel' ? <Swords size={12} /> : tile === 'mime' ? <Hand size={12} /> : tile === 'mystery' ? <EyeOff size={12} /> : <Zap size={12} />}</span>}
               <span className="track-category-label" aria-hidden="true">
                 {isFinish ? <><span className="track-label-full">CHEGADA</span><span className="track-label-short">META</span></> : visibleLabel}
               </span>
@@ -197,7 +197,7 @@ export default function BoardTrack({ teams, boardLength, activeTeamId, chaosInte
           {selectedCategory.name}
         </output>
       )}
-      {chaosIntensity && <p className="chaos-track-legend"><Gift size={14} aria-hidden="true" /> Presente <Star size={14} aria-hidden="true" /> Bónus <Zap size={14} aria-hidden="true" /> Relâmpago <Clock3 size={14} aria-hidden="true" /> Tempo <CircleDot size={14} aria-hidden="true" /> Roleta {enabledChallenges.includes('mime') && <><Hand size={14} aria-hidden="true" /> Mímica</>}{enabledChallenges.includes('mystery') && <><EyeOff size={14} aria-hidden="true" /> Mistério</>}</p>}
+      {chaosIntensity && <p className="chaos-track-legend"><Gift size={14} aria-hidden="true" /> Presente <Star size={14} aria-hidden="true" /> Bónus <Zap size={14} aria-hidden="true" /> Relâmpago <Swords size={14} aria-hidden="true" /> Duelo <Shield size={14} aria-hidden="true" /> Escudo <Clock3 size={14} aria-hidden="true" /> Tempo <CircleDot size={14} aria-hidden="true" /> Roleta {enabledChallenges.includes('mime') && <><Hand size={14} aria-hidden="true" /> Mímica</>}{enabledChallenges.includes('mystery') && <><EyeOff size={14} aria-hidden="true" /> Mistério</>}</p>}
     </>
   )
 }

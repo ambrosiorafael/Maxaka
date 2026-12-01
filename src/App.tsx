@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -32,19 +32,22 @@ import ChaosPowers from './components/ChaosPowers.tsx'
 import ChaosWheel from './components/ChaosWheel.tsx'
 import ChaosEventNotice from './components/ChaosEventNotice.tsx'
 import ChaosAchievements from './components/ChaosAchievements.tsx'
-import { CHAOS_SPIN_MS, chaosChallenges, type ChaosChallengeId, type ChaosIntensity, type ChaosPowerId } from './game/chaos.ts'
+import { CHAOS_SPIN_MS, chaosChallenges, type ChaosAchievementId, type ChaosChallengeId, type ChaosIntensity, type ChaosPowerId } from './game/chaos.ts'
 import { chaosHintForCardItem, forbiddenWordsForCardItem, isChaosCardApproved } from './game/chaos-enrichment.ts'
 import { rankTeams } from './game/ranking.ts'
 import PlayerAvatar from './components/PlayerAvatar.tsx'
 import { avatarCategories, avatarOptions, defaultAvatar, getLegacyAvatar, isAvatar } from './game/avatars.ts'
 import { readLocalUsedContentIds, recordLocalCardUsage } from './game/cardHistory.ts'
+import { LOCAL_CHAOS_ACHIEVEMENT_KEY, readLocalChaosAchievements, recordLocalChaosAchievements } from './game/chaosAchievementHistory.ts'
 import type { GameCard } from './game/catalog.ts'
 import {
   currentTeam,
   awardChaosPower,
   beginChaosChallenge,
   prepareChaosChallenge,
+  resolveChaosDuelItem,
   resolveCurrentItem,
+  selectChaosDuelItem,
   selectCurrentItem,
   startCurrentTurn,
   startMatch,
@@ -70,6 +73,49 @@ const configuredRealtimeServer = import.meta.env.VITE_SERVER_URL?.trim()
   || (import.meta.env.PROD ? 'https://api.maxaka.com' : undefined)
 const RoomMedia = lazy(() => import('./components/RoomMedia.tsx'))
 const chaosDevEnabled = import.meta.env.DEV && import.meta.env.VITE_ENABLE_CHAOS === 'true'
+const localChaosAchievementEvent = 'maxaka:chaos-achievements-changed'
+const emptyChaosAchievementHistory: readonly ChaosAchievementId[] = []
+let cachedChaosAchievementStorage: string | null | undefined
+let cachedChaosAchievementHistory: readonly ChaosAchievementId[] = emptyChaosAchievementHistory
+
+function subscribeChaosAchievementHistory(listener: () => void): () => void {
+  window.addEventListener('storage', listener)
+  window.addEventListener(localChaosAchievementEvent, listener)
+  return () => {
+    window.removeEventListener('storage', listener)
+    window.removeEventListener(localChaosAchievementEvent, listener)
+  }
+}
+
+function getChaosAchievementHistory(): readonly ChaosAchievementId[] {
+  let serialized: string | null
+  try {
+    serialized = window.localStorage.getItem(LOCAL_CHAOS_ACHIEVEMENT_KEY)
+  } catch (error) {
+    console.error('Falha ao ler o histórico local de conquistas:', error)
+    return emptyChaosAchievementHistory
+  }
+  if (serialized === cachedChaosAchievementStorage) return cachedChaosAchievementHistory
+  cachedChaosAchievementStorage = serialized
+  try {
+    cachedChaosAchievementHistory = readLocalChaosAchievements(window.localStorage)
+  } catch (error) {
+    console.error('Falha ao ler o histórico local de conquistas:', error)
+    cachedChaosAchievementHistory = emptyChaosAchievementHistory
+  }
+  return cachedChaosAchievementHistory
+}
+
+function getServerChaosAchievementHistory(): readonly ChaosAchievementId[] {
+  return emptyChaosAchievementHistory
+}
+
+function saveChaosAchievementHistory(achievements: readonly ChaosAchievementId[]): void {
+  const saved = recordLocalChaosAchievements(window.localStorage, achievements)
+  cachedChaosAchievementStorage = JSON.stringify(saved)
+  cachedChaosAchievementHistory = saved
+  window.dispatchEvent(new Event(localChaosAchievementEvent))
+}
 const supportCategories = [
   'Conta e autenticação',
   'Salas e convites',
@@ -320,6 +366,7 @@ function App() {
   const [turnStarting, setTurnStarting] = useState(false)
   const [chatMessages, setChatMessages] = useState<ChatMessageView[]>([])
   const [chatDraft, setChatDraft] = useState('')
+  const localChaosAchievementHistory = useSyncExternalStore(subscribeChaosAchievementHistory, getChaosAchievementHistory, getServerChaosAchievementHistory)
   const matchRef = useRef(match)
   const realtimeRef = useRef<RealtimeSocket | null>(null)
   const leavingDestinationRef = useRef<'mode' | 'home' | null>(null)
@@ -339,6 +386,7 @@ function App() {
     && (privateTurn.turnIndex === undefined || privateTurn.turnIndex === onlineMatch.turnIndex)
     ? privateTurn
     : null
+  const onlineDuelParticipant = Boolean(onlineMatch?.chaos?.duel?.teamIds.includes(onlinePrivateTurn?.teamId ?? -1))
   const onlineHintKey = onlineMatch && onlinePrivateTurn
     ? `online:${onlineMatch.turnIndex}:${onlinePrivateTurn.teamId}:${onlinePrivateTurn.itemIndex}`
     : ''
@@ -348,6 +396,8 @@ function App() {
   const canStartOnline = onlineTeamCounts.length > 1 && onlineTeamCounts.every((count) => count >= 2 && count <= 6)
   const onlineWinner = onlineMatch?.teams.find((team) => team.id === onlineMatch.winnerTeamId)
   const onlineStarterName = onlineRoom?.members.find((member) => member.id === onlineMatch?.starterId)?.name
+  const localDuel = match?.chaos?.duel
+  const localDuelOpponent = match?.teams.find((team) => team.id === localDuel?.teamIds[1])
   const localWinner = match?.winnerTeamId !== null ? match?.teams.find((team) => team.id === match.winnerTeamId) : null
   const onlineWinnerInProgress = onlineMatch?.winnerTeamId !== null && onlineMatch?.teams.some((team) => team.position < onlineMatch.boardLength)
   const localWinnerInProgress = match?.winnerTeamId !== null && match?.teams.some((team) => team.position < match.boardLength)
@@ -372,6 +422,19 @@ function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [screen])
+
+  useEffect(() => {
+    const earned = [
+      ...Object.values(match?.chaos?.achievements ?? {}).flat(),
+      ...Object.values(onlineMatch?.chaos?.achievements ?? {}).flat(),
+    ]
+    if (!earned.length) return
+    try {
+      saveChaosAchievementHistory(earned)
+    } catch (error) {
+      console.error('Falha ao guardar o histórico local de conquistas:', error)
+    }
+  }, [match?.chaos?.achievements, onlineMatch?.chaos?.achievements])
 
   useEffect(() => {
     if (!match || match.status !== 'finished') return
@@ -879,12 +942,26 @@ function App() {
 
   function selectLocalCardItem(itemIndex: number): void {
     const currentMatch = matchRef.current
-    if (currentMatch) setLocalMatch(selectCurrentItem(currentMatch, itemIndex))
+    if (!currentMatch) return
+    if (currentMatch.chaos?.duel && activeTeam) setLocalMatch(selectChaosDuelItem(currentMatch, activeTeam.id, itemIndex))
+    else setLocalMatch(selectCurrentItem(currentMatch, itemIndex))
   }
 
   function resolveItem(correct: boolean, itemIndex?: number) {
     const currentMatch = matchRef.current
-    if (currentMatch) setLocalMatch(resolveCurrentItem(currentMatch, correct, itemIndex))
+    if (!currentMatch) return
+    if (currentMatch.chaos?.duel && activeTeam) setLocalMatch(resolveChaosDuelItem(currentMatch, activeTeam.id, correct, itemIndex))
+    else setLocalMatch(resolveCurrentItem(currentMatch, correct, itemIndex))
+  }
+
+  function resolveLocalDuelItem(teamId: number, correct: boolean, itemIndex: number) {
+    const currentMatch = matchRef.current
+    if (currentMatch) setLocalMatch(resolveChaosDuelItem(currentMatch, teamId, correct, itemIndex))
+  }
+
+  function selectLocalDuelItem(teamId: number, itemIndex: number) {
+    const currentMatch = matchRef.current
+    if (currentMatch) setLocalMatch(selectChaosDuelItem(currentMatch, teamId, itemIndex))
   }
 
   function useLocalChaosPower(power: ChaosPowerId) {
@@ -1552,7 +1629,7 @@ function App() {
                     <span className={`team-token team-token-${activeTeam.color}`}>{activeTeam.id}</span>
                     <div><small>VEZ DA</small><strong>{activeTeam.name}</strong></div>
                     <span className="turn-role">JOGADOR DA VEZ: {activeLocalPlayer?.name ?? 'Participante'}</span>
-                    <span className="turn-card-count">CARTA {activeTurn.itemIndex + 1} / 5</span>
+                    <span className="turn-card-count">CARTA {Math.min(5, activeTurn.itemIndex + 1)} / 5</span>
                   </div>
                 )}
                 {match.status === 'playing' && match.chaos?.lastEvent && <ChaosEventNotice key={match.chaos.lastEvent.id} teamId={match.chaos.lastEvent.teamId} label={match.chaos.lastEvent.label} />}
@@ -1592,19 +1669,35 @@ function App() {
                           </div>
                           <p>Escolhe qualquer item por posição. Dá pistas sem dizer a palavra e marca o resultado.</p>
                           <div className="game-actions">
-                            <button className="button button-secondary skip-button" type="button" onClick={() => resolveItem(false, activeTurn.itemIndex)}>Passar <ArrowRight size={17} aria-hidden="true" /></button>
-                            <button className="button button-primary correct-action" type="button" onClick={() => resolveItem(true, activeTurn.itemIndex)}>A equipa acertou <Check size={17} aria-hidden="true" /></button>
+                            <button className="button button-secondary skip-button" type="button" disabled={activeTurn.itemIndex >= 5} onClick={() => resolveItem(false, activeTurn.itemIndex)}>Passar <ArrowRight size={17} aria-hidden="true" /></button>
+                            <button className="button button-primary correct-action" type="button" disabled={activeTurn.itemIndex >= 5} onClick={() => resolveItem(true, activeTurn.itemIndex)}>A equipa acertou <Check size={17} aria-hidden="true" /></button>
                           </div>
+                          {localDuel && localDuelOpponent && (
+                            <section className="chaos-duel-panel" aria-label="Carta da equipa adversária no duelo">
+                              <p className="chaos-active-challenge"><strong>Duelo simultâneo · {localDuelOpponent.name}</strong> · {localDuel.opponentResults.filter((result) => result === 'correct').length}/5 acertos</p>
+                              <div className="giver-word-list">
+                                {localDuel.opponentCard.items.map((item, index) => (
+                                  <button className={`giver-word ${localDuel.opponentResults[index] !== 'pending' ? 'giver-word-done' : ''} ${index === localDuel.opponentItemIndex ? 'giver-word-current' : ''}`} key={`${localDuel.opponentCard.id}-${item.id}`} type="button" disabled={localDuel.opponentResults[index] !== 'pending'} aria-pressed={index === localDuel.opponentItemIndex} onClick={() => selectLocalDuelItem(localDuelOpponent.id, index)}>
+                                    <span>{localDuel.opponentResults[index] === 'correct' ? <Check size={15} aria-label="Acertou" /> : localDuel.opponentResults[index] === 'skipped' ? <ArrowRight size={15} aria-label="Passou" /> : String(index + 1).padStart(2, '0')}</span><strong>{item.word}</strong>
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="game-actions">
+                                <button className="button button-secondary skip-button" type="button" disabled={localDuel.opponentItemIndex >= 5} onClick={() => resolveLocalDuelItem(localDuelOpponent.id, false, localDuel.opponentItemIndex)}>Passar</button>
+                                <button className="button button-primary correct-action" type="button" disabled={localDuel.opponentItemIndex >= 5} onClick={() => resolveLocalDuelItem(localDuelOpponent.id, true, localDuel.opponentItemIndex)}>A equipa adversária acertou <Check size={17} aria-hidden="true" /></button>
+                              </div>
+                            </section>
+                          )}
                         </>
                       )}
                     </div>
                     <div className="board-panel live-board-panel">
                       <div className="board-panel-heading"><div><span className="eyebrow">TABULEIRO · META NA CASA {match.boardLength}</span><strong>Corrida até à meta</strong></div><Flag className="finish-flag" size={20} aria-hidden="true" /></div>
                       <BoardTrack teams={match.teams} boardLength={match.boardLength} activeTeamId={activeTeam.id} chaosIntensity={match.chaos?.intensity} enabledChallenges={match.chaos?.availableChallenges} />
-                      {match.chaos && <ChaosPowers inventory={match.chaos.inventory[activeTeam.id] ?? []} canUse={match.turnStatus === 'active' && !match.chaos.powerUsed} canReplace={match.turnStatus === 'waiting' && match.chaos.phase === 'ready' && !match.chaos.powerUsed && match.nextCardIndex < match.deck.length} canLifeline={Boolean(activeTurn && chaosHintForCardItem(activeTurn.card, activeTurn.itemIndex))} onUse={useLocalChaosPower} onTestGrant={chaosDevEnabled ? testLocalChaosPower : undefined} />}
-                      {match.chaos && <ChaosAchievements achievements={match.chaos.achievements[activeTeam.id] ?? []} />}
+                      {match.chaos && <ChaosPowers inventory={match.chaos.inventory[activeTeam.id] ?? []} canUse={match.turnStatus === 'active' && !match.chaos.duel && !match.chaos.powerUsed} canReplace={match.turnStatus === 'waiting' && match.chaos.phase === 'ready' && !match.chaos.powerUsed && match.nextCardIndex < match.deck.length} canLifeline={Boolean(activeTurn && chaosHintForCardItem(activeTurn.card, activeTurn.itemIndex))} onUse={useLocalChaosPower} onTestGrant={chaosDevEnabled ? testLocalChaosPower : undefined} />}
+                      {match.chaos && <ChaosAchievements achievements={match.chaos.achievements[activeTeam.id] ?? []} history={localChaosAchievementHistory} />}
                       <div className="team-score-list">
-                        {match.teams.map((team) => <div className={`score-row score-${team.color} ${team.id === activeTeam.id ? 'score-active' : ''}`} key={team.id}><span className="score-dot" /><span className="score-team-info"><span>{team.name}</span><span className="score-members">{team.members.map((member) => <PlayerAvatar key={member.id} avatar={member.avatar} name={member.name} className="score-member-avatar" />)}</span></span><strong>{team.position} / {match.boardLength}</strong></div>)}
+                        {match.teams.map((team) => <div className={`score-row score-${team.color} ${team.id === activeTeam.id ? 'score-active' : ''}`} key={team.id}><span className="score-dot" /><span className="score-team-info"><span>{team.name}</span><span className="score-members">{team.members.map((member) => <PlayerAvatar key={member.id} avatar={member.avatar} name={member.name} className="score-member-avatar" />)}</span></span><strong>{team.position} / {match.boardLength}{(match.chaos?.shields[team.id] ?? 0) > 0 ? ` · Escudos ${match.chaos!.shields[team.id]}` : ''}</strong></div>)}
                       </div>
                     </div>
                   </div>
@@ -1776,10 +1869,11 @@ function App() {
                 <div className="turn-banner">
                   <span className={`team-token team-token-${onlineMatch.teams.find((team) => team.id === onlineMatch.currentTeamId)?.color ?? 'orange'}`}>{onlineMatch.currentTeamId}</span>
                   <div><small>VEZ DA</small><strong>{onlineMatch.currentTeamName}</strong></div>
-                  <span className="turn-role">{onlineMatch.turnStatus === 'waiting' ? `Aguarda START${onlineStarterName ? ` de ${onlineStarterName}` : ''}` : onlinePrivateTurn?.teamId === onlineMatch.currentTeamId ? onlinePrivateTurn.role === 'human-guesses' ? onlineRoom.hintsEnabled ? 'Adivinha com pistas opcionais' : 'Adivinha sem pistas' : onlinePrivateTurn.role === 'human-gives' ? 'Dá pistas à equipa' : 'Acompanha a ronda' : 'A outra equipa está a jogar'}</span>
+                  <span className="turn-role">{onlineMatch.chaos?.duel ? 'DUELO SIMULTÂNEO' : onlineMatch.turnStatus === 'waiting' ? `Aguarda START${onlineStarterName ? ` de ${onlineStarterName}` : ''}` : onlinePrivateTurn?.teamId === onlineMatch.currentTeamId ? onlinePrivateTurn.role === 'human-guesses' ? onlineRoom.hintsEnabled ? 'Adivinha com pistas opcionais' : 'Adivinha sem pistas' : onlinePrivateTurn.role === 'human-gives' ? 'Dá pistas à equipa' : 'Acompanha a ronda' : 'A outra equipa está a jogar'}</span>
                   <span className="turn-card-count">CARTA {Math.min(5, (onlinePrivateTurn?.itemIndex ?? 0) + 1)} / 5</span>
                 </div>
                 {onlineMatch.chaos?.lastEvent && <ChaosEventNotice key={onlineMatch.chaos.lastEvent.id} teamId={onlineMatch.chaos.lastEvent.teamId} label={onlineMatch.chaos.lastEvent.label} />}
+                {onlineMatch.chaos?.duel && <p className="chaos-active-challenge" role="status">DUELO SIMULTÂNEO · {onlineMatch.teams.find((team) => team.id === onlineMatch.chaos?.duel?.teamIds[0])?.name} {onlineMatch.chaos.duel.scores[onlineMatch.chaos.duel.teamIds[0]]} — {onlineMatch.chaos.duel.scores[onlineMatch.chaos.duel.teamIds[1]]} {onlineMatch.teams.find((team) => team.id === onlineMatch.chaos?.duel?.teamIds[1])?.name}</p>}
                 <div className={`match-layout ${onlineMatch.chaos ? 'chaos-match-layout' : ''}`}>
                   <div className="preview-card active-game-card">
                     <div className="preview-card-top"><span>{onlinePrivateTurn?.category.toLocaleUpperCase('pt-PT') ?? 'RONDA'}</span><span>{Math.min(5, (onlinePrivateTurn?.itemIndex ?? 0) + 1)} / 5</span></div>
@@ -1788,7 +1882,7 @@ function App() {
                       <><div className={`giver-word-list ${onlineMatch.chaos?.phase === 'memory' ? 'chaos-memory-list' : ''}`}>{onlinePrivateTurn.items.map((item, index) => <div className="giver-word" key={`${onlinePrivateTurn.category}-${index}`}><span>{String(index + 1).padStart(2, '0')}</span><strong>{item.word}</strong></div>)}</div><p>Cartas visíveis para acompanhar a jogada. Aguarda o início do cronómetro.</p></>
                     ) : onlineMatch.turnStatus === 'waiting' ? (
                       <div className="online-waiting-card">A jogada está preparada.<br /><span>{onlineStarterName ? `${onlineStarterName} inicia quando estiver pronto.` : 'Aguarda o jogador responsável pelo START.'}</span></div>
-                    ) : onlinePrivateTurn?.teamId !== onlineMatch.currentTeamId || !onlinePrivateTurn ? (
+                    ) : (onlinePrivateTurn?.teamId !== onlineMatch.currentTeamId && !onlineDuelParticipant) || !onlinePrivateTurn ? (
                       onlinePrivateTurn?.items ? (
                         <><div className="giver-word-list">{onlinePrivateTurn.items.map((item, index) => {
                         const result = onlinePrivateTurn.results?.[index] ?? 'pending'
@@ -1829,7 +1923,7 @@ function App() {
                         </button>
                       </div>
                     )}
-                    {onlineMatch.turnStatus === 'active' && onlinePrivateTurn?.teamId === onlineMatch.currentTeamId && onlinePrivateTurn.role === 'human-gives' && (
+                    {onlineMatch.turnStatus === 'active' && onlinePrivateTurn?.role === 'human-gives' && (onlinePrivateTurn.teamId === onlineMatch.currentTeamId || onlineDuelParticipant) && (
                       <div className="game-actions">
                         <button className="button button-secondary skip-button" type="button" disabled={selectingOnlineItem} onClick={() => resolveOnlineItem(false, onlineSelectedItemIndex)}>Passar <ArrowRight size={17} aria-hidden="true" /></button>
                         <button className="button button-primary correct-action" type="button" disabled={selectingOnlineItem} onClick={() => resolveOnlineItem(true, onlineSelectedItemIndex)}>{onlinePrivateTurn.role === 'human-gives' ? 'A equipa acertou' : 'Acertámos!'} <Check size={17} aria-hidden="true" /></button>
@@ -1840,9 +1934,9 @@ function App() {
                   <div className="board-panel live-board-panel">
                     <div className="board-panel-heading"><div><span className="eyebrow">TABULEIRO · META NA CASA {onlineMatch.boardLength}</span><strong>Corrida até à meta</strong></div><Flag className="finish-flag" size={20} aria-hidden="true" /></div>
                     <BoardTrack teams={onlineMatch.teams} boardLength={onlineMatch.boardLength} activeTeamId={onlineMatch.currentTeamId} chaosIntensity={onlineMatch.chaos?.intensity} enabledChallenges={onlineMatch.chaos?.availableChallenges} />
-                    {onlineMatch.chaos && <ChaosPowers inventory={onlineMatch.chaos.inventory[onlineMatch.currentTeamId] ?? []} canUse={onlineMatch.turnStatus === 'active' && !onlineMatch.chaos.powerUsed && onlinePrivateTurn?.role === 'human-gives' && onlinePrivateTurn.teamId === onlineMatch.currentTeamId} canReplace={onlineMatch.turnStatus === 'waiting' && onlineMatch.chaos.phase === 'ready' && !onlineMatch.chaos.powerUsed && onlineMatch.starterId === myOnlineMemberId} canLifeline={Boolean(onlinePrivateTurn?.canUseLifeline)} onUse={useOnlineChaosPower} onTestGrant={chaosDevEnabled && onlineRoom.hostId === myOnlineMemberId ? testOnlineChaosPower : undefined} />}
-                    {onlineMatch.chaos && <ChaosAchievements achievements={onlineMatch.chaos.achievements[onlineMatch.currentTeamId] ?? []} />}
-                    <div className="team-score-list">{onlineMatch.teams.map((team) => <div className={`score-row score-${team.color} ${team.id === onlineMatch.currentTeamId ? 'score-active' : ''}`} key={team.id}><span className="score-dot" /><span className="score-team-info"><span>{team.name}</span><span className="score-members">{team.members.map((member) => <PlayerAvatar key={member.id} avatar={member.avatar} name={member.name} className="score-member-avatar" />)}</span></span><strong>{team.position} / {onlineMatch.boardLength}</strong></div>)}</div>
+                    {onlineMatch.chaos && <ChaosPowers inventory={onlineMatch.chaos.inventory[onlineMatch.currentTeamId] ?? []} canUse={onlineMatch.turnStatus === 'active' && !onlineMatch.chaos.duel && !onlineMatch.chaos.powerUsed && onlinePrivateTurn?.role === 'human-gives' && onlinePrivateTurn.teamId === onlineMatch.currentTeamId} canReplace={onlineMatch.turnStatus === 'waiting' && onlineMatch.chaos.phase === 'ready' && !onlineMatch.chaos.powerUsed && onlineMatch.starterId === myOnlineMemberId} canLifeline={Boolean(onlinePrivateTurn?.canUseLifeline)} onUse={useOnlineChaosPower} onTestGrant={chaosDevEnabled && onlineRoom.hostId === myOnlineMemberId ? testOnlineChaosPower : undefined} />}
+                    {onlineMatch.chaos && <ChaosAchievements achievements={onlineMatch.chaos.achievements[onlineMatch.currentTeamId] ?? []} history={localChaosAchievementHistory} />}
+                    <div className="team-score-list">{onlineMatch.teams.map((team) => <div className={`score-row score-${team.color} ${team.id === onlineMatch.currentTeamId ? 'score-active' : ''}`} key={team.id}><span className="score-dot" /><span className="score-team-info"><span>{team.name}</span><span className="score-members">{team.members.map((member) => <PlayerAvatar key={member.id} avatar={member.avatar} name={member.name} className="score-member-avatar" />)}</span></span><strong>{team.position} / {onlineMatch.boardLength}{(onlineMatch.chaos?.shields[team.id] ?? 0) > 0 ? ` · Escudos ${onlineMatch.chaos!.shields[team.id]}` : ''}</strong></div>)}</div>
                   </div>
                 </div>
                 <div className="online-match-chat">

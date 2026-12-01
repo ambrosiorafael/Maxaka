@@ -4373,6 +4373,10 @@ button.mode-card:focus-visible {
 .chaos-memory-list .giver-word { opacity: 1; cursor: default; }
 .chaos-event-notice { display: flex; align-items: center; gap: 8px; margin: 12px 0; padding: 12px 15px; border: 2px solid var(--ink); border-radius: 12px; color: var(--ink); background: var(--gold); font-weight: 800; animation: enter 250ms ease both; }
 @media (prefers-reduced-motion: reduce) { .chaos-event-notice { animation: none; } }
+.chaos-active-challenge, .chaos-forbidden, .chaos-extra-hint { margin: 10px 0; padding: 9px 11px; border-radius: 8px; background: #fff0c2; font-size: 12px; }
+.chaos-forbidden { background: #ffd8cf; }
+.chaos-extra-hint { background: #d9f3ff; }
+.chaos-duel-panel { margin-top: 18px; padding-top: 14px; border-top: 1px solid currentColor; }
 .chaos-track-legend { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 5px; margin: 8px 0 0; font-size: 11px; font-weight: 800; }
 .chaos-wheel-panel { width: 100%; max-width: 380px; margin: 0 auto; padding: 16px; border: 2px solid var(--ink); border-radius: 16px; color: var(--ink); background: var(--paper); text-align: center; }
 .chaos-wheel-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .06em; }

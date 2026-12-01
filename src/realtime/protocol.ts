@@ -57,7 +57,7 @@ export type MatchStateView = {
   currentTeamName: string
   starterId: string | null
   secondsLeft: number
-  chaos?: { intensity: ChaosIntensity; phase: 'ready' | 'instructions' | 'memory' | 'active'; challenge: ChaosChallengeId | null; availableChallenges: ChaosChallengeId[]; memorySeconds: number; hintItemIndex: number | null; pendingWheels: Record<number, number>; pendingChallenges: Record<number, ChaosChallengeId[]>; achievements: Record<number, ChaosAchievementId[]>; lastEvent?: { id: number; teamId: number; label: string }; inventory: Record<number, ChaosPowerId[]>; activePower: ChaosPowerId | null; powerUsed: boolean; frozenSeconds: number; clockLimit: number; revealAt?: number }
+  chaos?: { intensity: ChaosIntensity; phase: 'ready' | 'instructions' | 'memory' | 'active'; challenge: ChaosChallengeId | null; availableChallenges: ChaosChallengeId[]; memorySeconds: number; hintItemIndex: number | null; pendingWheels: Record<number, number>; pendingChallenges: Record<number, ChaosChallengeId[]>; achievements: Record<number, ChaosAchievementId[]>; completedChallenges: Record<number, ChaosChallengeId[]>; shields: Record<number, number>; duel?: { teamIds: [number, number]; scores: Record<number, number> }; lastEvent?: { id: number; teamId: number; label: string }; inventory: Record<number, ChaosPowerId[]>; activePower: ChaosPowerId | null; powerUsed: boolean; frozenSeconds: number; clockLimit: number; revealAt?: number }
   boardLength: number
   winnerTeamId: number | null
   ranking?: RankingEntry[]
@@ -75,6 +75,9 @@ export type MatchStateView = {
     perfectCards?: number
     powersUsed?: number
     challengesCompleted?: number
+    duelsPlayed?: number
+    duelsWon?: number
+    shieldsUsed?: number
     members: Array<{
       id: string
       name: string

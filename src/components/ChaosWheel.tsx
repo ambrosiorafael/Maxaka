@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Ban, Brain, Clock3, Flame, RotateCw, Volume2, VolumeX, X, Zap, MessageSquare, Music, Hand, EyeOff, Users } from 'lucide-react'
+import { Ban, Brain, Clock3, Flame, RotateCw, Volume2, VolumeX, X, Zap, MessageSquare, Music, Hand, EyeOff, Users, Swords } from 'lucide-react'
 import { chaosChallenges, type ChaosChallengeId } from '../game/chaos.ts'
 
 type Props = {
@@ -15,7 +15,7 @@ type Props = {
   onTest?: (challenge: ChaosChallengeId) => void
 }
 
-const icons: Partial<Record<ChaosChallengeId, typeof Zap>> = { lightning: Zap, double: X, 'all-or-nothing': Flame, 'extra-time': Clock3, 'one-word': MessageSquare, sounds: Music, mime: Hand, mystery: EyeOff, switch: Users, memory: Brain, forbidden: Ban }
+const icons: Partial<Record<ChaosChallengeId, typeof Zap>> = { lightning: Zap, double: X, 'all-or-nothing': Flame, 'extra-time': Clock3, 'one-word': MessageSquare, sounds: Music, mime: Hand, mystery: EyeOff, switch: Users, memory: Brain, forbidden: Ban, duel: Swords }
 const colors = ['#fd7101', '#fdd202', '#eea653', '#e8ddc6', '#ffd98c', '#e9a85f', '#f8d245', '#f3c7a1', '#f6e5bd', '#ffc484', '#f6da61']
 
 export default function ChaosWheel({ challenge, phase, revealAt = 0, choices, canControl, busy = false, required = false, onSpin, onStart, onTest }: Props) {

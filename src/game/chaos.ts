@@ -1,17 +1,21 @@
-/** Definições partilhadas; o modo só deve ser disponibilizado após a integração completa. */
+/** Definições partilhadas do modo MAXAKA Caos. */
 export type ChaosIntensity = 'leve' | 'normal' | 'extremo'
 export type ChaosChallengeId = 'lightning' | 'mime' | 'one-word' | 'double' | 'switch' | 'forbidden' | 'all-or-nothing' | 'duel' | 'extra-time' | 'mystery' | 'sounds' | 'memory'
 export type ChaosTileId = 'lightning' | 'mime' | 'gift' | 'duel' | 'clock' | 'mystery' | 'star' | 'shield' | 'wheel'
 export type ChaosPowerId = 'freeze' | 'multiplier' | 'extra-time' | 'new-card' | 'lifeline'
-export type ChaosAchievementId = 'perfect-card' | 'lightning' | 'chaos-master' | 'mime-master' | 'strategist'
+export type ChaosAchievementId = 'perfect-card' | 'lightning' | 'chaos-master' | 'mime-master' | 'strategist' | 'duelist' | 'guardian' | 'versatile' | 'champion'
 export const chaosAchievementNames: Record<ChaosAchievementId, string> = {
   'perfect-card': 'Carta perfeita',
   lightning: 'Relâmpago',
   'chaos-master': 'Mestre do Caos',
   'mime-master': 'Rei da mímica',
   strategist: 'Estratega',
+  duelist: 'Duelista',
+  guardian: 'Guardião',
+  versatile: 'Versátil',
+  champion: 'Campeão do Caos',
 }
-export const playableChaosChallenges = ['lightning', 'double', 'all-or-nothing', 'extra-time', 'one-word', 'sounds', 'mime', 'mystery', 'switch', 'memory', 'forbidden'] as const
+export const playableChaosChallenges = ['lightning', 'double', 'all-or-nothing', 'extra-time', 'one-word', 'sounds', 'mime', 'mystery', 'switch', 'memory', 'forbidden', 'duel'] as const
 export const CHAOS_SPIN_MS = 2200
 
 export const chaosChallenges: ReadonlyArray<{ id: ChaosChallengeId; name: string; description: string }> = [
@@ -37,23 +41,20 @@ export function chaosBoardTiles(boardLength: number, intensity: ChaosIntensity):
   const result = new Map<number, ChaosTileId>()
   if (!Number.isInteger(boardLength) || boardLength < 2) return result
   const spacing = tileSpacing[intensity]
-  const count = Math.floor((boardLength - 1) / spacing)
-  for (let position = spacing, index = 0; position < boardLength; position += spacing, index += 1) {
-    const tile = tileSequence[index % tileSequence.length]!
-    // Enquanto o duelo não estiver disponível, garante uma roleta também nos percursos mais curtos.
-    result.set(position, tile === 'duel' && count < tileSequence.length ? 'wheel' : tile)
-  }
+  const positions: number[] = []
+  for (let position = spacing; position < boardLength; position += spacing) positions.push(position)
+  positions.forEach((position, index) => {
+    result.set(position, index === positions.length - 1 ? 'shield' : tileSequence[index % tileSequence.length]!)
+  })
   return result
 }
 
 export function availableChaosChallenges(options: {
   enabled: readonly ChaosChallengeId[]
-  visualCommunication: boolean
   audioCommunication: boolean
   validatedForbiddenWords: boolean
 }): typeof chaosChallenges {
   return chaosChallenges.filter(({ id }) => options.enabled.includes(id)
-    && (id !== 'mime' || options.visualCommunication)
     && (id !== 'sounds' || options.audioCommunication)
     && (id !== 'forbidden' || options.validatedForbiddenWords))
 }
