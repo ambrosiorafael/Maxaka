@@ -717,8 +717,8 @@ async function persistTurn(room: OnlineRoom, previousTurnId?: string): Promise<v
       await connection.execute("UPDATE match_used_items SET usage_status = 'used' WHERE turn_id = ?", [room.duelTurnDatabaseId])
     }
     await connection.execute(
-      `INSERT INTO match_turns (id, match_id, team_id, player_id, card_id, turn_number, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+      `INSERT INTO match_turns (id, match_id, team_id, player_id, card_id, turn_number)
+       VALUES (?, ?, ?, ?, ?, ?)`,
       [
         turnId,
         matchId,
